@@ -3123,7 +3123,8 @@ const rcName=v=>{ const t=String(v||"").trim().replace(/\s+/g," "); return t? t.
 function parseTA(wb){
   const mName=wb.SheetNames.find(n=>/master\s*hiring/i.test(n))||wb.SheetNames[0];
   const aoa=XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[mName]),{header:1,defval:"",raw:true});
-  const hi=aoa.findIndex(r=>String(r[0]).trim().toLowerCase()==="job title");
+  // the header row is the one with a "Job Title" cell, wherever the column sits (a RITM column may come first)
+  const hi=aoa.slice(0,25).findIndex(r=>r.some(x=>String(x).trim().toLowerCase()==="job title"));
   if(hi<0) throw new Error("no_master");
   const H=aoa[hi].map(h=>String(h).trim().toLowerCase()); const c=n=>H.indexOf(n);
   const C={hire:[c("new/replacement"),c("new / replacement"),c("requisition type"),c("hiring type"),c("replacement")].find(i=>i>=0)??-1,title:c("job title"),account:c("account name"),pos:c("no of positions"),rec:c("recruiter assigned"),posted:c("date posted"),target:c("target tat"),prio:c("priority"),status:c("current status"),closed:c("date closed"),hm:c("hiring manager"),bill:c("billable / non-billable"),loc:c("location"),key:c("role (auto)"),upd:c("current update"),last:c("last updated"),shared:c("profiles shared"),short:c("shortlisted"),intv:c("interviewed"),offers:c("offers made"),joined:c("joined"),health:c("role health")};
@@ -3142,7 +3143,7 @@ function parseTA(wb){
   const cands=[]; const pName=wb.SheetNames.find(n=>/candidate\s*pipeline/i.test(n));
   if(pName){
     const pa=XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[pName]),{header:1,defval:"",raw:true});
-    const ph=pa.findIndex(r=>String(r[0]).trim().toLowerCase()==="role"&&String(r[1]).toLowerCase().includes("candidate"));
+    const ph=pa.slice(0,25).findIndex(r=>{ const t=r.map(x=>String(x).trim().toLowerCase()); return t.includes("role")&&t.some(x=>x.includes("candidate")); });
     if(ph>=0){
       const PH=pa[ph].map(h=>String(h).trim().toLowerCase()); const pc=(...ns)=>{ for(const n of ns){ const i=PH.findIndex(h=>h===n||h.startsWith(n)); if(i>=0) return i; } return -1; };
       const iR=pc("role"), iN=pc("candidate"), iS=pc("stage"), iD=PH.findIndex(h=>h==="date"||h==="stage date"||h==="last updated"), iRm=pc("remarks","remark","comments"),
