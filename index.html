@@ -1333,6 +1333,7 @@ function normStatus(v){
   if(/^cx$|customer\s*experience/.test(s)) return "CX";
   const pc=s.match(/^(\d{1,3}(?:\.\d+)?)\s*(%?)$/); if(pc){ let n=+pc[1]; if(!pc[2]&&n<=1) n*=100; return n>=100?"Billable":n>0?"Partially billable":"Bench"; }
   if(/non[\s-]?bill|un[\s-]?bill|not[\s-]*bill|^nb$|non[\s-]?billed/.test(s)) return "Non-billable";
+  if(/^(not available|n\/?a|na|-+)$/.test(s)) return "Unknown"; // HRMS "Not Available" = no billing info, not bench
   if(/bench|unalloc|un-alloc|not allocated|free|available|pool|idle|awaiting/.test(s)) return "Bench";
   if(/shadow|buffer|backup/.test(s)) return "Shadow";
   if(/partial/.test(s)) return "Partially billable";
@@ -1418,7 +1419,7 @@ const isCX=e=>/\bbpo\b/i.test(e.unit||"")||(/\bca\b|cloud\s*analogy/i.test(e.ent
 function enrich(r,key){
   const e=Object.assign({},r); e._key=key;
   e.status = STATUSES.includes(e.status)? e.status : normStatus(e.status);
-  if(isCX(e)) e.status="CX";
+  if(isCX(e)||e._cx){ e._cx=true; e.status="Non-billable"; } // CX is non-billable
   e.exp = e.exp===""||e.exp==null? null : Number(e.exp);
   e.alloc = e.allocation===""||e.allocation==null? null : Number(e.allocation);
   const sk = [e.primarySkill, ...splitSkills(e.skills)].filter(Boolean);
@@ -1747,7 +1748,7 @@ const alNeedCache=new Map();
 // what a role asks for: known skills found in its title / stream, else its meaningful words
 function alNeed(r){ const k=(r.role||"")+"|"+(r.stream||""); if(!alNeedCache.has(k)){ const sk=cvSkills(`${r.role||""} ${r.stream||""}`).map(x=>x.toLowerCase()); alNeedCache.set(k,{skills:sk,words:sk.length?[]:alWords(r.role)}); } return alNeedCache.get(k); }
 const alHas=e=>{ if(!e._alHas) e._alHas=new Set([...e._skillsLc,...String(e.cvSkills||"").toLowerCase().split(",").map(x=>x.trim()).filter(Boolean)]); return e._alHas; };
-const alPool=()=>S.emps.filter(e=>e.status!=="CX"&&(e._deploy==="free"||(e._deploy==="rolling"&&e._rollDays!=null&&e._rollDays<=30)||e._deploy==="partial"));
+const alPool=()=>S.emps.filter(e=>!e._cx&&(e._deploy==="free"||(e._deploy==="rolling"&&e._rollDays!=null&&e._rollDays<=30)||e._deploy==="partial"));
 // 0-100: skills 70, availability 10, location 10, time on bench 10
 function alScore(r,e){
   const need=alNeed(r), has=alHas(e); let hit=[];
@@ -1798,7 +1799,7 @@ function renderAlloc(){
     return;
   }
   // roll-off pipeline
-  const roll=S.emps.filter(e=>e.status!=="CX"&&e._rollDays!=null&&e._rollDays>=0&&e._rollDays<=90&&(e.status==="Billable"||e.status==="Partially billable"))
+  const roll=S.emps.filter(e=>!e._cx&&e._rollDays!=null&&e._rollDays>=0&&e._rollDays<=90&&(e.status==="Billable"||e.status==="Partially billable"))
     .filter(e=>!q||e._hay.includes(q)).sort((a,b)=>a._rollDays-b._rollDays);
   const open=alOpenRows(), bucket=[["Next 30 days",0,30],["31–60 days",31,60],["61–90 days",61,90]];
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr))"});
@@ -1823,7 +1824,7 @@ function renderAlloc(){
 /* ---------- Data quality: gaps that make the numbers wrong, with where to fix them ---------- */
 S.dq={open:null};
 function dqChecks(){
-  const L=S.emps.filter(e=>e.status!=="CX"), W=S.emps, open=dmRows().filter(r=>r.status==="Open");
+  const L=S.emps.filter(e=>!e._cx), W=S.emps, open=dmRows().filter(r=>r.status==="Open");
   const byMail=new Map(); W.forEach(e=>{ const m=String(e.email||"").toLowerCase().trim(); if(m) byMail.set(m,(byMail.get(m)||[]).concat(e)); });
   const taAge=S.ta&&S.ta.uploadedAt?Math.round((Date.now()-Date.parse(S.ta.uploadedAt))/864e5):null;
   return [
@@ -1849,11 +1850,11 @@ function leaderData(){
   const L=S.emps, pos=r=>Number(r.positions)||1, sum=a=>a.reduce((t,r)=>t+pos(r),0);
   const D=dmRows(), open=D.filter(r=>r.status==="Open"&&r.type!=="Tentative"), tent=D.filter(r=>r.status==="Open"&&r.type==="Tentative"), hold=D.filter(r=>r.status==="On hold");
   const bench=L.filter(e=>e.status==="Bench"), roll=L.filter(e=>e._deploy==="rolling");
-  const catOf=e=>e.status==="Billable"||e.status==="Partially billable"?"bill":e.status==="CX"?"cx":e.status==="Non-billable"||e.status==="Internal"?"corp":e.status==="Bench"?"bench":"other";
+  const catOf=e=>e._cx?"cx":e.status==="Billable"||e.status==="Partially billable"?"bill":e.status==="Non-billable"||e.status==="Internal"?"corp":e.status==="Bench"?"bench":"other";
   const cnt={}; L.forEach(e=>{ const c=catOf(e); cnt[c]=(cnt[c]||0)+1; });
   const pc=v=>L.length?`${Math.round(v/L.length*100)}% of employees`:"";
   const tiles=[[L.length,"Total employees",`${fmt(L.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(L.filter(e=>partnerOf(e)).length)} partners`],
-   [cnt.bill||0,"Billable",pc(cnt.bill||0)],[cnt.cx||0,"CX",pc(cnt.cx||0)],[cnt.corp||0,"Corporate (non-billable)",pc(cnt.corp||0)],
+   [cnt.bill||0,"Billable",pc(cnt.bill||0)],[cnt.cx||0,"CX (non-billable)",pc(cnt.cx||0)],[cnt.corp||0,"Corporate (non-billable)",pc(cnt.corp||0)],
    [bench.length,"On bench",`${pc(bench.length)}${roll.length?`, ${fmt(roll.length)} rolling off`:""}`],
    [sum(open),"Open positions",[tent.length&&`+${fmt(sum(tent))} tentative`,hold.length&&`${fmt(sum(hold))} on hold`].filter(Boolean).join(", ")||"Confirmed demand"]];
   const co=new Map(); L.forEach(e=>{ const k=partnerOf(e)||"AIONOS"; if(!co.has(k)) co.set(k,{n:0}); const x=co.get(k); x.n++; const c=catOf(e); x[c]=(x[c]||0)+1; });
@@ -2338,8 +2339,8 @@ function revRows(){
     // every CX person is a billed BPO seat
     const fte=kind==="CX"?people.length:people.reduce((a,e)=>a+revFte(e),0), bench=people.filter(e=>e.status==="Bench"||e.status==="Shadow").length, heads=people.length;
     rows.push({name,kind,heads,fte,bench,rate,cost,rev:fte*rate,costT:heads*cost,benchCost:bench*cost,upside:bench*rate}); };
-  [...clientPfs(),...PARTNERS].forEach(n=>add(n,S.emps.filter(e=>e.status!=="CX"&&pfOf(e)===n),isPartner(n)?"Partner":"Client"));
-  add("CX (BPO)",S.emps.filter(e=>e.status==="CX"),"CX");
+  [...clientPfs(),...PARTNERS].forEach(n=>add(n,S.emps.filter(e=>!e._cx&&pfOf(e)===n),isPartner(n)?"Partner":"Client"));
+  add("CX (BPO)",S.emps.filter(e=>e._cx),"CX");
   return rows.filter(r=>r.heads||r.rate);
 }
 const revSave=debounce(async patch=>{ if(!(S.canWrite||S.demoOn)) return; const cur=S.rev||{}; const next=Object.assign({},cur,patch,{rates:Object.assign({},cur.rates||{},patch.rates||{}),updatedAt:new Date().toISOString(),by:S.me||""});
@@ -4111,7 +4112,7 @@ function renderAiPanel(){
 function renderOverview(){
   const L=S.emps, n=L.length;
   const bill=L.filter(e=>e.status==="Billable"||e.status==="Partially billable");
-  const bench=L.filter(e=>e.status==="Bench"), cx=L.filter(e=>e.status==="CX").length, itN=n-cx;
+  const bench=L.filter(e=>e.status==="Bench"), cx=L.filter(e=>e._cx).length, itN=n-cx;
   const roll=L.filter(e=>e._deploy==="rolling");
   const free=L.filter(e=>e._deploy!=="engaged");
   const allocs=bill.filter(e=>e.alloc!=null); const avgAlloc=allocs.length? Math.round(allocs.reduce((a,e)=>a+e.alloc,0)/allocs.length):null;
@@ -4233,7 +4234,7 @@ function openDrawer(e,opts){
     el("div",{class:"dr-body"},
       el("div",{class:"dr-sec"},el("h4",null,"Skills"),e._skills.length?sk:"No skills recorded"),
       cvSection(e),
-      (e._deploy==="free"||e._deploy==="rolling")&&e.status!=="CX"?(m=>m.length?el("div",{class:"dr-sec"},el("h4",null,"Open roles that fit"),...m.map(x=>el("div",{style:"display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap"},
+      (e._deploy==="free"||e._deploy==="rolling")&&!e._cx?(m=>m.length?el("div",{class:"dr-sec"},el("h4",null,"Open roles that fit"),...m.map(x=>el("div",{style:"display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap"},
         el("span",{class:"rc-pill "+(x.score>=70?"rc-green":"rc-grey")},`${x.score}%`),el("span",null,`${x.r.role} · ${x.r.portfolio}`),el("span",{class:"hint",style:"margin:0"},x.hit.slice(0,3).join(", ")),
         (S.canWrite||S.demoOn)?el("button",{class:"btn",style:"padding:4px 10px",onclick:()=>{ closeDrawer(); openDrawer(e,{deploy:{pf:x.r.portfolio,project:x.r.role,row:x.r}}); }},"Deploy"):null))):null)(alOpenRows().map(r=>{ const x=alScore(r,e); return x&&{r,score:x.score,hit:x.hit}; }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,3)):null,
       el("div",{class:"dr-sec"},el("h4",null,"Profile"),kv([["Experience",e.exp!=null?e.exp+" years":""],["Grade",e.grade],["Department",e.department],["Customer (billed to)",e.customer&&e.customer!=="-"?e.customer:""],["Entity",e.entity],["Location",[e.location,e.region].filter(Boolean).join(", ")],["Manager",e.manager],["Email",e.email]])),
@@ -4242,7 +4243,7 @@ function openDrawer(e,opts){
       e.updatedAt?el("p",{style:"color:var(--muted);font-size:12px"},"Last updated "+new Date(e.updatedAt).toLocaleString("en-GB")):null
     ),
     el("div",{class:"dr-foot"},
-      (S.canWrite||S.demoOn)&&e.status!=="CX"?el("button",{class:"btn primary",onclick:()=>{ const b=$("#drawer .dr-body"), x=$("#deploy-form"); if(x){ x.scrollIntoView({behavior:"smooth"}); return; } b.prepend(deployForm(e,()=>{ closeDrawer(); refreshAll(); },S.deployPre)); S.deployPre=null; b.scrollTop=0; }},e._deploy==="free"||e._deploy==="rolling"?"Deploy to project":"Move to project"):null,
+      (S.canWrite||S.demoOn)&&!e._cx?el("button",{class:"btn primary",onclick:()=>{ const b=$("#drawer .dr-body"), x=$("#deploy-form"); if(x){ x.scrollIntoView({behavior:"smooth"}); return; } b.prepend(deployForm(e,()=>{ closeDrawer(); refreshAll(); },S.deployPre)); S.deployPre=null; b.scrollTop=0; }},e._deploy==="free"||e._deploy==="rolling"?"Deploy to project":"Move to project"):null,
       (S.canWrite||S.demoOn)?el("button",{class:"btn",onclick:()=>{closeDrawer();editEmployee(e);}},"Edit details"):null,
       e._skills.length?el("button",{class:"btn",onclick:()=>{closeDrawer();S.finderSkills=e._skills.slice(0,3);go("finder");runFinder();}},"Find similar people"):null,
       el("button",{class:"btn ghost",onclick:closeDrawer},"Close"))
@@ -4327,7 +4328,7 @@ S.bnAcc=null;
 function renderBenchAccounts(){
   const box=$("#bn-acc"); if(!box) return;
   const L=S.emps, bench=L.filter(e=>e.status==="Bench"), own=L.filter(e=>!partnerOf(e));
-  const bill=own.filter(e=>e.status==="Billable"||e.status==="Partially billable").length, cx=own.filter(e=>e.status==="CX").length, corp=own.filter(e=>e.status==="Non-billable"||e.status==="Internal").length;
+  const bill=own.filter(e=>e.status==="Billable"||e.status==="Partially billable").length, cx=own.filter(e=>e._cx).length, corp=own.filter(e=>!e._cx&&(e.status==="Non-billable"||e.status==="Internal")).length;
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px"});
   [[fmt(bench.length),"Total bench",`${fmt(bench.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(bench.filter(e=>partnerOf(e)).length)} partners`],
    [fmt(bill),"AIONOS billable","Billable and partially billable"],[fmt(cx),"AIONOS CX","BPO business unit"],[fmt(corp),"AIONOS corporate (non-billable)","Non-billable and internal staff"]]
