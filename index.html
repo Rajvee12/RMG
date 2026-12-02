@@ -1333,6 +1333,7 @@ function normStatus(v){
   if(/^cx$|customer\s*experience/.test(s)) return "CX";
   const pc=s.match(/^(\d{1,3}(?:\.\d+)?)\s*(%?)$/); if(pc){ let n=+pc[1]; if(!pc[2]&&n<=1) n*=100; return n>=100?"Billable":n>0?"Partially billable":"Bench"; }
   if(/non[\s-]?bill|un[\s-]?bill|not[\s-]*bill|^nb$|non[\s-]?billed/.test(s)) return "Non-billable";
+  if(/^(not available|n\/?a|na|-+)$/.test(s)) return "Unknown"; // HRMS "Not Available" = no billing info, not bench
   if(/bench|unalloc|un-alloc|not allocated|free|available|pool|idle|awaiting/.test(s)) return "Bench";
   if(/shadow|buffer|backup/.test(s)) return "Shadow";
   if(/partial/.test(s)) return "Partially billable";
