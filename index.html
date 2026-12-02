@@ -1657,10 +1657,10 @@ function pfTable(list){
   const tb=el("tbody");
   list.slice(0,300).forEach(e=>tb.append(el("tr",{onclick:()=>openDrawer(e)},
     el("td",{class:"who"},el("b",null,e.name),el("span",null,[e.id,e.email].filter(Boolean).join(", "))),
-    el("td",null,e._skills.length?skillChips(e,4):"—"), el("td",null,e.designation||"—"), el("td",null,e.location||e.region||"—"),
+    el("td",null,e._skills.length?skillChips(e,4):"—"), el("td",{class:"num",style:"white-space:nowrap"},e.exp!=null&&e.exp!==""?e.exp+" y":"—"), el("td",null,e.designation||"—"), el("td",null,e.location||e.region||"—"),
     el("td",null,statusPill(e.status)), el("td",null,DEPLOY[e._deploy]), el("td",null,(e.project||e.department||"—")+(e.customer&&e.customer!=="-"?` (${e.customer})`:"")))));
-  if(!list.length) tb.append(el("tr",null,el("td",{colspan:7},emptyState("No matches",""))));
-  return el("div",null, el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,["Employee","Skills","Designation","Location","Status","Deployability","Project / department"].map(h=>el("th",{class:"nosort"},h)))),tb)),
+  if(!list.length) tb.append(el("tr",null,el("td",{colspan:8},emptyState("No matches",""))));
+  return el("div",null, el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,["Employee","Skills","Exp","Designation","Location","Status","Deployability","Project / department"].map(h=>el("th",{class:"nosort"},h)))),tb)),
     list.length>300?el("p",{class:"hint"},`Showing 300 of ${fmt(list.length)}. Export to Excel for the full list.`):null);
 }
 function renderIgCat(box,people){
