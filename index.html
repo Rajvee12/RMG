@@ -1564,12 +1564,18 @@ function pfOf(e){ const p=partnerOf(e); if(p) return p; // partner people count 
   return m||partnerOf(e)||"AIONOS"; }
 const pfKey=(e,dim)=> dim==="client"? (pfOf(e)||"Unassigned") : (String(e[dim]||"").trim()||"Unassigned");
 function pfNames(){ const L=pfList(); const extra=countBy(S.emps,pfOf).map(x=>x[0]).filter(n=>!L.includes(n)); return [...L,...extra]; }
+// AIONOS's own people (everyone not in a partner company, IndiGo included) split by business unit
+const AIO_UNITS=["SX","DX","CX"];
+function aioUnit(e){ const u=String(e.unit||"").trim(); if(/^\s*sx\b|\bsx\s*$|\(sx\)/i.test(u)) return "SX"; if(/^\s*dx\b|\bdx\s*$|\(dx\)|digital/i.test(u)) return "DX"; if(isCX(e)) return "CX"; return ""; }
+const aioPeople=()=>S.emps.filter(e=>!partnerOf(e));
 function openPf(name){ S.pf.cur=name; S.pf.cat=null; S.pf.stream=null; S.pf.q=""; go("portfolio"); }
 function renderPfNav(){
   const nav=$("#pf-nav"); if(!nav) return;
   const counts=new Map(countBy(S.emps,pfOf));
   PARTNERS.forEach(p=>counts.set(p,S.emps.filter(e=>pfOf(e)===p||partnerOf(e)===p).length));
-  const items=[], names=pfNames(); [...names.filter(n=>!isPartner(n)),...PARTNERS].forEach(n=>{ if(n===PARTNERS[0]) items.push(el("div",{class:"pf-nav-label"},"Partners")); items.push(el("button",{class:"tab sub","aria-selected":String(S.tab==="portfolio"&&S.pf.cur===n&&!S.pf.cat),onclick:()=>openPf(n)},n,el("span",{class:"count"},counts.get(n)?fmt(counts.get(n)):"")));
+  counts.set("AIONOS",aioPeople().length);
+  const items=[]; ["AIONOS","IndiGo",...PARTNERS].forEach(n=>{ if(n===PARTNERS[0]) items.push(el("div",{class:"pf-nav-label"},"Partners")); items.push(el("button",{class:"tab sub","aria-selected":String(S.tab==="portfolio"&&S.pf.cur===n&&!S.pf.cat),onclick:()=>openPf(n)},n,el("span",{class:"count"},counts.get(n)?fmt(counts.get(n)):"")));
+    if(n==="AIONOS"){ const ppl=aioPeople(); AIO_UNITS.forEach(u=>{ const c=ppl.filter(e=>aioUnit(e)===u).length; items.push(el("button",{class:"tab sub sub2","aria-selected":String(S.tab==="portfolio"&&S.pf.cur==="AIONOS"&&S.pf.cat===u),onclick:()=>{ S.pf.cat=u; S.pf.stream=null; S.pf.cur="AIONOS"; S.pf.q=""; go("portfolio"); }},u,el("span",{class:"count"},c?fmt(c):""))); }); }
     if(n==="IndiGo") IG_GROUPS.forEach(G=>{ const c=igPeople().filter(e=>igGroup(e._igStream)===G.g).length; items.push(el("button",{class:"tab sub sub2","aria-selected":String(S.tab==="portfolio"&&S.pf.cur==="IndiGo"&&S.pf.cat===G.g),onclick:()=>{ S.pf.cat=G.g; S.pf.stream=null; S.pf.cur="IndiGo"; S.pf.q=""; go("portfolio"); }},G.g,el("span",{class:"count"},c?fmt(c):""))); }); });
   nav.replaceChildren(...items);
   const main=$('.tab[data-tab="portfolio"]'); if(main) main.setAttribute("aria-selected",String(S.tab==="portfolio"&&!S.pf.cur));
@@ -1615,7 +1621,7 @@ $("#pf-file").addEventListener("change",async ev=>{
 function renderPortfolio(){
   renderPfNav();
   const one=$("#pf-one"), all=$("#pf-all");
-  if(S.pf.cur){ all.classList.add("hidden"); one.classList.remove("hidden"); renderOnePf(S.pf.cur); const G=S.pf.cur==="IndiGo"&&S.pf.cat?IG_GROUPS.find(x=>x.g===S.pf.cat):null; $("#view-title").textContent=G?`IndiGo: ${G.g}`:S.pf.cur; $("#view-sub").textContent=G?`Owner: ${G.owner}. People working on IndiGo in this category, plus its open and closed demand`:isPartner(S.pf.cur)?"Partner company: all of its people, including those deployed on client work":"Client portfolio"; return; }
+  if(S.pf.cur){ all.classList.add("hidden"); one.classList.remove("hidden"); renderOnePf(S.pf.cur); const G=S.pf.cur==="IndiGo"&&S.pf.cat?IG_GROUPS.find(x=>x.g===S.pf.cat):null; const AU=S.pf.cur==="AIONOS"&&S.pf.cat; $("#view-title").textContent=G?`IndiGo: ${G.g}`:AU?`AIONOS: ${S.pf.cat}`:S.pf.cur; $("#view-sub").textContent=AU?`AIONOS people in the ${S.pf.cat} business unit (from the Business unit / Vertical column)`:S.pf.cur==="AIONOS"?"All AIONOS employees, including those working on IndiGo and other clients":G?`Owner: ${G.owner}. People working on IndiGo in this category, plus its open and closed demand`:isPartner(S.pf.cur)?"Partner company: all of its people, including those deployed on client work":"Client portfolio"; return; }
   one.classList.add("hidden"); all.classList.remove("hidden"); renderPfFix(); $("#view-title").textContent="All portfolios"; $("#view-sub").textContent="Headcount, billability and bench by portfolio";
   const L=S.emps, dim=S.pf.dim, label=PF_DIMS.find(d=>d[0]===dim)[1];
   $("#pf-seg").replaceChildren(...PF_DIMS.map(([k,l])=>el("button",{"aria-pressed":String(k===dim),onclick:()=>{ S.pf.dim=k; S.pf.sel=null; renderPortfolio(); }},l)));
@@ -1693,7 +1699,7 @@ function pfDemandPanel(name){
         el("td",{class:"num"},fmt(r.positions||1)),el("td",null,[r.type,r.hire].filter(Boolean).join(" · ")||"—"),el("td",{class:"num"},r.daysOpen??"—"),el("td",null,r.recruiter||"—"),el("td",null,r.origin||"—"))))))):null;
 }
 function renderOnePf(name){
-  const box=$("#pf-one"); let all=S.emps.filter(e=>pfOf(e)===name||(isPartner(name)&&partnerOf(e)===name));
+  const box=$("#pf-one"); let all=name==="AIONOS"?aioPeople().filter(e=>!S.pf.cat||aioUnit(e)===S.pf.cat):S.emps.filter(e=>pfOf(e)===name||(isPartner(name)&&partnerOf(e)===name));
   if(name==="IndiGo"&&S.pf.cat){ all=igPeople().filter(e=>igGroup(e._igStream)===S.pf.cat&&(!S.pf.stream||e._igStream===S.pf.stream)); return renderIgCat(box,all); }
   const canW=S.canWrite||S.demoOn;
   const head=el("div",{class:"pf-head"},
