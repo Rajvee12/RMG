@@ -1598,7 +1598,9 @@ $("#pf-add").addEventListener("click",async()=>{
   catch(e){ toast(e&&e.code?writeErr(e):"Couldn't add the portfolio. Try again."); }
 });
 $("#pf-file").addEventListener("change",async ev=>{
-  const file=ev.target.files[0]; ev.target.value=""; const name=S.pf.cur; if(!file||!name) return;
+  const file=ev.target.files[0]; ev.target.value=""; if(!file||!S.pf.cur) return;
+  // On AIONOS SX / DX / CX the rows get that business unit (their client is kept); elsewhere they get tagged to the portfolio
+  const unit=S.pf.cur==="AIONOS"&&AIO_UNITS.includes(S.pf.cat)?S.pf.cat:"", name=unit?"AIONOS "+unit:S.pf.cur, tag=unit?{unit}:S.pf.cur==="AIONOS"?{}:{client:S.pf.cur};
   if(typeof XLSX==="undefined"){ toast("The spreadsheet reader didn't load. Refresh and try again."); return; }
   try{
     const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
@@ -1608,10 +1610,10 @@ $("#pf-file").addEventListener("change",async ev=>{
     const byKey=new Map(); let skipped=0;
     rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()||!String(o.name??"").trim()){skipped++;return;}
       const c=cleanRecord(o); const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
-      byKey.set(k,Object.assign(mergeKeep(Object.keys(prev).length?prev:null,c),{client:name,updatedAt:new Date().toISOString()})); });
+      byKey.set(k,Object.assign(mergeKeep(Object.keys(prev).length?prev:null,c),tag,{updatedAt:new Date().toISOString()})); });
     const recs=[...byKey.values()]; if(!recs.length){ toast("No rows with an Employee ID and Name."); return; }
     const existing=recs.filter(r=>(S.shards[shardOf(keyOf(r.id))]||{})[keyOf(r.id)]).length;
-    if(!confirm(`Import ${recs.length} employees into ${name}?\n\n${recs.length-existing} new, ${existing} already in AIONOS RMG (their details are kept and they're tagged to ${name}).${skipped?`\n${skipped} rows skipped (no ID or name).`:""}`)) return;
+    if(!confirm(`Import ${recs.length} employees into ${name}?\n\n${recs.length-existing} new, ${existing} already in AIONOS RMG (their details are kept and they're ${unit?"set to business unit "+unit:"tagged to "+name}).${skipped?`\n${skipped} rows skipped (no ID or name).`:""}`)) return;
     const mv=statusMoves(recs); toast(`Importing ${recs.length} employees…`);
     await saveRecords(recs,"merge");
     toast(`Done. ${recs.length} employees are in ${name}.${mv?" Billing: "+mv+".":""}`);
