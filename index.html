@@ -184,6 +184,8 @@ table.t{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
 .t tbody tr{cursor:pointer}
 .t tbody tr:hover td{background:var(--surface-2)}
 .who b{display:block;font-weight:600}
+.pa-acts{display:grid;grid-template-columns:repeat(2,max-content);gap:6px}
+.pa-acts .btn{justify-content:center}
 .who span{color:var(--muted);font-size:12px;display:block;line-height:1.35;margin-top:2px}
 .t td.who{min-width:170px;max-width:300px}
 .t td.who b{overflow-wrap:anywhere}
@@ -2945,10 +2947,10 @@ function renderPa(){
       const n=Object.assign({},S.lf); delete n[f.id]; try{ await lfSave(n); }catch(err){ toast(writeErr(err)); return; } }
     toast(`Removed ${f.name}.`); renderPa(); };
   const rows=[]; feeds.forEach(f=>{ const isOpen=S.pa.open===f.key;
-    rows.push(el("tr",null,el("td",{class:"who"},el("b",null,f.name),el("span",null,"inbox:"+f.key)),el("td",null,f.to),el("td",null,recv(f)),el("td",null,status(f)),el("td",null,dmAgo(f.st.lastSync)),
-      el("td",{style:"white-space:nowrap"},el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>{ S.pa.open=isOpen?null:f.key; renderPa(); }},isOpen?"Hide setup":"Flow setup"),
+    rows.push(el("tr",null,el("td",{class:"who"},el("b",null,f.name),el("span",null,"inbox:"+f.key)),el("td",{style:"min-width:170px"},f.to),el("td",{style:"min-width:120px"},recv(f)),el("td",{style:"min-width:170px"},status(f)),el("td",{style:"white-space:nowrap"},dmAgo(f.st.lastSync)),
+      el("td",null,el("div",{class:"pa-acts"},el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>{ S.pa.open=isOpen?null:f.key; renderPa(); }},isOpen?"Hide setup":"Flow setup"),
         ...test(f),el("button",{class:"btn ghost",style:"padding:5px 10px",disabled:dmSyncing||lfSyncing,onclick:async()=>{ await paLoad(); await paSync(f); renderPa(); }},"Sync now"),
-        el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>remove(f)},"Remove"))));
+        el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>remove(f)},"Remove")))));
     if(isOpen) rows.push(el("tr",null,el("td",{colspan:"6"},paSetup(f)))); });
   parts.push(el("div",{class:"panel",style:"margin-bottom:14px"},el("div",{class:"pf-detail-head"},el("h3",null,`Feeds (${feeds.length})`),
       el("button",{class:"btn ghost",disabled:S.pa.loading,onclick:()=>paLoad()},S.pa.loading?"Checking…":"Refresh")),
