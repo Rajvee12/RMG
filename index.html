@@ -1415,7 +1415,7 @@ function applyNbRules(list){
 }
 /* Derive analysis fields */
 // The BPO business unit (and CA people on BPO projects) is the CX business: its own status, kept out of IT billability
-const isCX=e=>/\bbpo\b/i.test(e.unit||"")||(/\bca\b|cloud\s*analogy/i.test(e.entity||"")&&/\bbpo\b/i.test([e.project,e.client,e.customer,e.department,e.subcategory].join(" ")));
+const isCX=e=>/\bbpo\b|^\s*cx\s*$|customer\s*experience/i.test(e.unit||"")||(/\bca\b|cloud\s*analogy/i.test(e.entity||"")&&/\bbpo\b/i.test([e.project,e.client,e.customer,e.department,e.subcategory].join(" ")));
 function enrich(r,key){
   const e=Object.assign({},r); e._key=key;
   e.status = STATUSES.includes(e.status)? e.status : normStatus(e.status);
