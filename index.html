@@ -4588,9 +4588,12 @@ async function readFile(file){
     const mt=el("table",{class:"map-table"}); headers.forEach(h=>mt.append(el("tr",null,el("td",null,h),el("td",null,map[h]?FIELDS.find(f=>f.k===map[h]).label:"Not used"))));
     const existing=new Set(activeList().map(e=>e._key)); const upd=dedup.filter(r=>existing.has(keyOf(r.id))).length;
     const hasStatus=Object.values(map).includes("status"), mostlyKnown=dedup.length&&upd/dedup.length>=0.6;
+    // a file that also carries profile columns (experience, skills, designation...) is a full update: default to Merge
+    const profileCols=Object.values(map).filter(k=>["exp","skills","designation","grade","department","location","email","manager"].includes(k));
+    const statusOnly=hasStatus&&mostlyKnown&&!profileCols.length;
     const modeSel=el("select",{class:"inp",id:"imp-mode"},
-      el("option",{value:"status",selected:hasStatus&&mostlyKnown,disabled:!hasStatus},"Update bench / billing and project: match Employee ID; portfolio never changes"),
-      el("option",{value:"merge",selected:!(hasStatus&&mostlyKnown)},"Merge: update matching IDs (blank cells keep existing data), add new ones"),
+      el("option",{value:"status",selected:statusOnly,disabled:!hasStatus},"Update bench / billing and project only (skills, experience and other columns are ignored)"),
+      el("option",{value:"merge",selected:!statusOnly},"Merge: update matching IDs (blank cells keep existing data), add new ones"),
       el("option",{value:"remove"},"Remove: delete the Employee IDs in this file (nothing else changes)"),
       el("option",{value:"replace"},"Replace: the file becomes the whole employee list"));
     const prog=el("div",{class:"progress hidden"},el("i"));
@@ -4620,7 +4623,7 @@ async function readFile(file){
       }
       else if(mode!=="replace") pending=pending.map(r=>{ const k=keyOf(r.id); return mergeKeep((S.shards[shardOf(k)]||{})[k],r); });
       const mv=statusMoves(pending);
-      try{ await saveRecords(pending,saveMode,p=>prog.firstChild.style.width=(p*100)+"%"); if(mode!=="replace") await removeRecords(leaving); toast(mode==="status"?`Bench, billing and project updated for ${fmt(pending.length)} employees.${mv?" "+mv+".":""}${notFound?` ${notFound} IDs not found, skipped.`:""}`:`Imported ${fmt(pending.length)} employees.${mv?" Billing: "+mv+".":""}${leaving.length&&mode!=="replace"?` ${fmt(leaving.length)} leavers removed.`:""}`); out.replaceChildren(el("p",{class:"hint",style:"margin-top:12px;color:var(--good)"},`Done. ${fmt(pending.length)} employees are live for the team${leaving.length&&mode!=="replace"?`; ${fmt(leaving.length)} leavers removed`:""}.`)); pending=null; }
+      try{ await saveRecords(pending,saveMode,p=>prog.firstChild.style.width=(p*100)+"%"); if(mode!=="replace") await removeRecords(leaving); toast(mode==="status"?`Bench, billing and project updated for ${fmt(pending.length)} employees.${profileCols.length?" Skills, experience and other columns were not imported: use Merge for those.":""}${mv?" "+mv+".":""}${notFound?` ${notFound} IDs not found, skipped.`:""}`:`Imported ${fmt(pending.length)} employees.${mv?" Billing: "+mv+".":""}${leaving.length&&mode!=="replace"?` ${fmt(leaving.length)} leavers removed.`:""}`); out.replaceChildren(el("p",{class:"hint",style:"margin-top:12px;color:var(--good)"},`Done. ${fmt(pending.length)} employees are live for the team${leaving.length&&mode!=="replace"?`; ${fmt(leaving.length)} leavers removed`:""}.`)); pending=null; }
       catch(err){ toast(writeErr(err)); go_.disabled=false; }
     }},`Import ${fmt(dedup.length)} employees`);
     out.replaceChildren(
