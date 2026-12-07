@@ -5187,6 +5187,7 @@ function mdContext(){
 }
 /* ===== App copilot: Ask AI knows how the app works, which page you're on, and can take you to a screen ===== */
 const APP_HOWTO=[
+  ["CV library (upload CVs)","Add & import data → CV library: drop many PDF or Word CVs at once. Name each file with the Employee ID (e.g. 125576.pdf); otherwise it matches by name or an email in the CV. Skills found are shown per person; click Add CV skills to profiles. Data quality → No CV uploaded lists who is still missing.","manage"],
   ["Kudos wall","Left menu → Kudos wall: pick a colleague, choose a badge (Team player, Above & beyond, Client hero, Mentor, Quick fix, Great hire), write what they did, Post kudos. Tick Email them a copy to email it.","kudos"],
   ["Recruiter nudges","Recruiters → pick IndiGo TA or AIONOS TA → Nudges (row of buttons under the recruiter cards). Fill each recruiter's Email and Target, tick On. Click a card to preview, Test to me sends it to you. Tick Send automatically, pick days, Save: emails go at about 9:30 am IST. Send now sends today.","recruit:ta:nudges"],
   ["Offers and joins","Recruiter success is counted as Offers (by Offer Date) and Joined (by Date of Joining) from the TA tracker's Candidate Pipeline. Declined or dropped offers are left out. IndiGo: Fulfilled = joined (month from Date Closed), Offer in Progress = offers.","recruit:ta:report"],
@@ -5356,7 +5357,7 @@ async function meridianAsk(q,{signal,onText}={}){
   S.md.conv=d.conversation_id||S.md.conv; if(sendCtx&&d.context_used){ S.md.ctxConv=S.md.conv; S.md.ctxSig=sig; }
   // a long answer, or one waiting for a sign-off in Meridian, is read back every 5 seconds for up to 3 minutes
   for(let i=0;d.status==="pending";i++){
-    if(i===0&&onText) onText({text:"The RMG Agent is working on this…"});
+    if(onText) onText({text:`The RMG Agent is working on this… ${i*5+(i?0:0)}${i?" s":""}`.replace(/… 0$/,"…")+(i>=6?"\n\nIt's looking this up in its database; bigger questions take up to a couple of minutes.":"")});
     if(i>=36) throw {code:"meridian",message:"The RMG Agent is taking too long. Its answer will be in Meridian under Activities."};
     await new Promise((ok,no)=>{ const t=setTimeout(ok,5000); signal&&signal.addEventListener("abort",()=>{ clearTimeout(t); no({code:"cancelled"}); },{once:true}); });
     d=await call("/api/meridian?conversation_id="+encodeURIComponent(S.md.conv),{method:"GET"});
@@ -5379,8 +5380,10 @@ async function startData(){
     const say=t=>{ opts.onText&&opts.onText({text:t}); if(voiceSpeakOn()) voiceSpeak(t); return {text:t}; };
     // every question goes to the Meridian RMG Agent; the app's own answers are the backup when it can't answer
     let mdNote=""; S.md.lastSrc="builtin";
+    // how-to questions about the app are answered at once from the app's own guide (the agent only knows the data)
+    const howto=copilotLocal(q); if(howto) return say(howto);
     if(!S.md.off){ try{ const a=await meridianAsk(q,opts);
-        if(a&&String(a).trim()){ const cant=/\b(don'?t|do not|cannot|can'?t|unable to|no access|not able to)\b[^.]{0,60}\b(have|find|access|see|answer|provide|retrieve|locate)|\bnot available\b|\bno (data|information|records?)\b/i.test(a);
+        if(a&&String(a).trim()){ const cant=/\b(don'?t|do not|cannot|can'?t|unable to|no access|not able to)\b[^.]{0,60}\b(have|find|access|see|answer|provide|retrieve|locate)|\bnot available\b|\bno (data|information|records?)\b|\b(does not|doesn'?t|did not|do not)\b[^.]{0,40}\b(provide|include|contain|cover|mention|have)\b/i.test(a);
           const local=cant?(copilotLocal(q)||smartAnswer(q)):""; S.md.lastSrc=local?"both":"meridian"; return say(local?`${a}\n\nFrom the RMG app:\n${local}`:a); }
         mdNote="The RMG Agent gave no answer. Showing the built-in answer.\n\n"; }
       catch(e){ if(e&&e.code==="cancelled") throw e; if(e&&e.code==="meridian_off") S.md.off=true; S.md.lastErr=e&&e.message||""; } }
