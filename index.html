@@ -1637,11 +1637,11 @@ function renderPortfolio(){
   else bn.classList.add("hidden");
   const bill=L.filter(isBill).length, bench=L.filter(e=>e.status==="Bench").length, roll=L.filter(e=>e._deploy==="rolling").length;
   const k=$("#pf-kpis"); k.replaceChildren();
-  const K=(v,l,sub)=>k.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sub?el("div",{class:"s"},sub):null));
-  K(fmt(named.length),dim==="client"?"Portfolios":"Groups",`By ${label.toLowerCase()}`);
-  K(fmt(L.length-un),dim==="client"?"Tagged to a portfolio":"Assigned",`${fmt(un)} not yet`);
-  K(L.length?pct(bill,L.length)+"%":"—","Billable",`${fmt(bill)} people`);
-  K(fmt(bench),"On bench",`${fmt(roll)} rolling off in 30 days`);
+  const K=(v,l,sub,act)=>k.append(kpiEl(v,l,sub,act));
+  K(fmt(named.length),dim==="client"?"Portfolios":"Groups",`By ${label.toLowerCase()}`,()=>openList(dim==="client"?"Portfolios":label,named.map(([g,v])=>({name:g,people:v.length})),{cols:[[label,"name"],["People","people"]]}));
+  K(fmt(L.length-un),dim==="client"?"Tagged to a portfolio":"Assigned",`${fmt(un)} not yet`,L.filter(e=>pfKey(e,dim)!=="Unassigned"));
+  K(L.length?pct(bill,L.length)+"%":"—","Billable",`${fmt(bill)} people`,L.filter(isBill));
+  K(fmt(bench),"On bench",`${fmt(roll)} rolling off in 30 days`,L.filter(e=>e.status==="Bench"));
   const cards=$("#pf-cards"); cards.replaceChildren();
   arr.slice(0,80).forEach(([name,list])=>{
     const n=list.length, b=list.filter(isBill).length, bc=list.filter(e=>e.status==="Bench").length, rl=list.filter(e=>e._deploy==="rolling").length;
@@ -1681,7 +1681,7 @@ function renderIgCat(box,people){
   const n=people.length, bill=people.filter(isBill).length, bench=people.filter(e=>e.status==="Bench").length;
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(5,minmax(0,1fr))"});
   [[fmt(n),"People on IndiGo",`${G.g}${S.pf.stream?": "+S.pf.stream:""}`],[n?pct(bill,n)+"%":"—","Billable",`${fmt(bill)} people`],[fmt(bench),"On bench",""],[fmt(pos(op)),"Open positions","From RMG demand forecast"],[fmt(pos(cl)),"Closed positions",cl.length?`${Math.round(pos(cl.filter(r=>r.source==="Bench"))/pos(cl)*100)}% via bench`:""]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[people,people.filter(isBill),people.filter(e=>e.status==="Bench"),op,cl][i])));
   const strTbl=el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,["Stream","People","Open positions","Closed positions"].map(h=>el("th",{class:"nosort"},h)))),
     el("tbody",null,...streams.map(x=>{ const ppl=igPeople().filter(e=>e._igStream===x.k).length, d=(typeof dmRows==="function"?dmRows():[]).filter(r=>r.portfolio==="IndiGo"&&r.igStream===x.k);
       return el("tr",{class:S.pf.stream===x.k?"sel":"",style:"cursor:pointer",onclick:()=>{ S.pf.stream=S.pf.stream===x.k?null:x.k; renderPortfolio(); }},el("td",null,el("b",null,x.k)),el("td",{class:"num"},fmt(ppl)),el("td",{class:"num"},fmt(pos(d.filter(r=>r.status==="Open")))),el("td",{class:"num"},fmt(pos(d.filter(r=>r.status==="Closed"))))); }))));
@@ -1723,7 +1723,7 @@ function renderOnePf(name){
   }
   const n=all.length, bill=all.filter(isBill).length, bench=all.filter(e=>e.status==="Bench").length, roll=all.filter(e=>e._deploy==="rolling").length;
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr))"});
-  [[fmt(n),"Headcount",`${pct(n,S.emps.length)}% of all employees`],[pct(bill,n)+"%","Billable",`${fmt(bill)} people`],[fmt(bench),"On bench",bench?"Free to deploy":""],[fmt(roll),"Rolling off ≤ 30 days","Ready to redeploy"]].forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+  [[fmt(n),"Headcount",`${pct(n,S.emps.length)}% of all employees`],[pct(bill,n)+"%","Billable",`${fmt(bill)} people`],[fmt(bench),"On bench",bench?"Free to deploy":""],[fmt(roll),"Rolling off ≤ 30 days","Ready to redeploy"]].forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[all,all.filter(isBill),all.filter(e=>e.status==="Bench"),all.filter(e=>e._deploy==="rolling")][i])));
   const stBox=el("div"), locBox=el("div"), roleBox=el("div"), skBox=el("div");
   const grid=el("div",{class:"grid",style:"margin-bottom:18px"},
     el("div",{class:"panel c6"},el("h3",null,"Top skills"),skBox), el("div",{class:"panel c6"},el("h3",null,"Location"),locBox),
@@ -1794,7 +1794,7 @@ function renderAlloc(){
     const withM=rows.filter(x=>x.m.length), pos=rs=>rs.reduce((a,x)=>a+(Number(x.r.positions)||1),0);
     const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr))"});
     [[fmt(pos(rows)),"Open positions","Confirmed, all portfolios"],[fmt(pos(withM)),"Have a bench match",`${rows.length?Math.round(withM.length/rows.length*100):0}% of open roles`],[fmt(pool.filter(e=>e._deploy==="free").length),"On bench now",`${fmt(pool.filter(e=>e._deploy==="rolling").length)} rolling off in 30 days`],[fmt(planned.size),"Planned next roles","Reserved in the roll-off pipeline"]]
-      .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+      .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[rows.map(x=>x.r),withM.map(x=>x.r),pool.filter(e=>e._deploy==="free"),S.emps.filter(e=>planned.has(String(e.id)))][i])));
     const tb=el("tbody"); rows.slice(0,150).forEach(({r,m})=>{
       const cand=m.length?el("div",{style:"display:flex;flex-direction:column;gap:6px"},...m.map(x=>el("div",{style:"display:flex;align-items:center;gap:8px;flex-wrap:wrap"},
         el("span",{class:"rc-pill "+(x.score>=70?"rc-green":x.score>=45?"rc-grey":"rc-grey"),title:"Match score"},`${x.score}%`),
@@ -1813,7 +1813,7 @@ function renderAlloc(){
   const open=alOpenRows(), bucket=[["Next 30 days",0,30],["31–60 days",31,60],["61–90 days",61,90]];
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr))"});
   [...bucket.map(([l,a,z])=>[fmt(roll.filter(e=>e._rollDays>=a&&e._rollDays<=z).length),"Rolling off",l]),[fmt(roll.filter(e=>planned.has(String(e.id))).length),"Next role planned",`of ${fmt(roll.length)} in 90 days`]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[...bucket.map(([,a,z])=>roll.filter(e=>e._rollDays>=a&&e._rollDays<=z)),roll.filter(e=>planned.has(String(e.id)))][i])));
   const parts=[kp];
   bucket.forEach(([l,a,z])=>{ const L=roll.filter(e=>e._rollDays>=a&&e._rollDays<=z); if(!L.length) return;
     const tb=el("tbody",null,...L.map(e=>{ const p=planned.get(String(e.id)), best=p?null:open.map(r=>{ const x=alScore(r,e); return x&&{r,score:x.score,hit:x.hit}; }).filter(Boolean).sort((x,y)=>y.score-x.score)[0];
@@ -1884,7 +1884,8 @@ function leaderView(d){
   const meter=(v,max)=>el("div",{class:"ld-meter"},el("i",{style:`width:${Math.round(v/max*100)}%`}));
   const parts=[];
   const kp=el("div",{class:"kpis",style:`grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr));margin-bottom:18px`});
-  d.tiles.forEach(([v,l,sb])=>kp.append(el("div",l==="Billable"?{class:"kpi click",role:"button",tabindex:"0",title:"Click for the split",onclick:openBillSplit}:{class:"kpi"},el("div",{class:"v"},fmt(v)),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+  const LA={"Total employees":()=>openList("All employees",S.emps),"Billable":openBillSplit,"Corporate (non-billable)":()=>openList("Corporate (non-billable)",S.emps.filter(e=>e.status==="Non-billable"||e.status==="Internal")),"On bench":()=>openList("On bench",S.emps.filter(e=>e.status==="Bench")),"Open positions":()=>openList("Open positions",dmRows().filter(r=>r.status==="Open"))};
+  d.tiles.forEach(([v,l,sb])=>kp.append(kpiEl(fmt(v),l,sb,LA[l])));
   parts.push(kp);
   parts.push(el("div",{class:"panel",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"Employees by company"),
     el("p",{class:"hint"},"Billable includes partially billable. Corporate is non-billable and internal staff. Other is shadow resources and people with no billing status yet."),
@@ -2227,7 +2228,7 @@ function renderDq(){
   const cnt=c=>c.count!=null?c.count:(c.list||c.rows).length, issues=C.filter(c=>cnt(c)&&c.sev!=="ok");
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(3,minmax(0,1fr))"});
   [[fmt(issues.filter(c=>c.sev==="high").reduce((a,c)=>a+cnt(c),0)),"High-impact gaps","Status and skills"],[fmt(issues.length),"Checks with issues",`of ${C.length}`],[`${S.emps.length?Math.round(S.emps.filter(e=>e.status!=="Unknown").length/S.emps.length*100):0}%`,"People with a billing status",`${fmt(S.emps.length)} people`]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[[].concat(...issues.filter(c=>c.sev==="high").map(c=>(c.list||c.rows||[]).filter(x=>x&&x._deploy))),()=>openList("Checks with issues",issues.map(c=>({name:c.t,n:cnt(c)})),{cols:[["Check","name"],["Count","n"]]}),S.emps.filter(e=>e.status!=="Unknown")][i])));
   const rows=C.map(c=>{ const n=cnt(c), openNow=S.dq.open===c.k&&(c.list||c.rows);
     const tr=el("tr",null,el("td",null,el("span",{style:`display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:${n&&c.sev!=="ok"?SEV[c.sev]:SEV.ok}`}),el("b",null,c.t),el("div",{class:"hint",style:"margin:2px 0 0 17px"},c.why)),
       el("td",{class:"num",style:"font-weight:700"},c.count!=null?(n?"Check":"OK"):fmt(n)),el("td",null,c.fix),
@@ -2368,7 +2369,7 @@ function renderRevenue(){
   [[revInr(rev),"Revenue per month",`${fte1(fte)} billable FTE`],[fmtUsd(cur),aUsd?"Revenue this year":"Yearly run-rate (estimate)",`${Math.round(prog)}% of ${fmtUsd(tUsd)} target`],
    [hasCost?revInr(benchCost):"—","Bench cost per month",hasCost?`${fmt(rows.reduce((a,r)=>a+r.bench,0))} people on bench`:"Add a cost per person to see it"],
    [mRev?Math.round((mRev-mCost)/mRev*100)+"%":"—","Margin",mRev?`${revInr(mRev-mCost)} per month, on ${withCost.length} portfolio${withCost.length===1?"":"s"} with costs`:"Add rate and cost to see margin"]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[()=>openList("Revenue per month",rows.map(r=>({name:r.name,fte:Math.round(r.fte*10)/10,rev:revInr(r.rev)})),{cols:[["Portfolio","name"],["Billable FTE","fte"],["Revenue / month","rev"]]}),()=>openList("Revenue by portfolio",rows.map(r=>({name:r.name,rev:revInr(r.rev*12)})),{cols:[["Portfolio","name"],["Yearly run-rate","rev"]]}),S.emps.filter(e=>e.status==="Bench"||e.status==="Shadow"),()=>openList("Margin",withCost.map(r=>({name:r.name,rev:revInr(r.rev),cost:revInr(r.costT),m:r.rev?Math.round((r.rev-r.costT)/r.rev*100)+"%":"—"})),{cols:[["Portfolio","name"],["Revenue","rev"],["Cost","cost"],["Margin","m"]]})][i])));
   const num=(k,v,step,w)=>el("input",{class:"inp",type:"number",min:"0",step,value:String(v),style:`width:${w}px`,disabled:!canW,onchange:ev=>revSave({[k]:ev.target.value===""?"":Number(ev.target.value)})});
   const goal=el("div",{class:"panel",style:"margin-bottom:18px"},
     el("div",{class:"pf-detail-head"},el("h3",null,`Progress to target: ${fmtUsd(cur)} of ${fmtUsd(tUsd)}`),
@@ -2530,7 +2531,7 @@ function renderBenchUtil(){
    [fmt(closedMonth),"Closed via bench this month",""],
    [fmt(closed.length),"Closed via bench, total",""],
    [util!=null?util+"%":"—","Bench utilisation","Deployed in 30 days ÷ (bench + deployed)"]]
-   .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+   .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[bench,bench.slice().sort((a,b)=>(buDays(b.benchSince)||0)-(buDays(a.benchSince)||0)),upcoming,closed.filter(c=>(c.date||"").startsWith(ym)),closed,closed.filter(c=>(c.date||"")>=d30)][i])));
   // close-via-bench form
   const pre=S.bu.pre||{}; const opts=el("datalist",{id:"bu-emps"},...[...bench,...upcoming].slice(0,400).map(e=>el("option",{value:String(e.id)},`${e.name}${e._skills.length?" · "+e._skills.slice(0,2).join(", "):""}`)));
   const roles=el("datalist",{id:"bu-roles"},...(((S.ta&&S.ta.roles)||[]).filter(r=>!rcIsDone(r.status)).map(r=>el("option",{value:r.title},`${r.account} · ${r.recruiter}`))));
@@ -3059,7 +3060,7 @@ function renderDemand(){
   if(!cards.children.length) cards.append(el("p",{class:"hint"},"No demand yet. Upload the TA tracker (Recruiters), a demand file, or add a position."));
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
   [[fmt(pos(open)),"Open positions",[...(tent.length?[`+${fmt(pos(tent))} tentative`]:[]),`${fmt(pos(hold))} on hold`,...(x=>x?[`${fmt(x)} replacement${x===1?"":"s"}`]:[])(pos(open.filter(r=>r.hire==="Replacement")))].join(", ")],[fmt(pos(cm)),"Closed this month",`${fmt(pos(closed))} closed to date${(j=>j.length?`: ${fmt(pos(j))} joined, ${fmt(pos(closed.filter(r=>dmStage(r)==="Offered")))} yet to join`:"")(closed.filter(r=>dmStage(r)==="Joined"))}`],[Math.round(bySrc("Bench")/totC*100)+"%","Closed via bench",`${fmt(bySrc("Bench"))} positions`],[Math.round(bySrc("TA team")/totC*100)+"%","Closed via TA team",`${fmt(bySrc("TA team"))} external hires`],[Math.round(bySrc("Vendor")/totC*100)+"%","Closed via vendor",`${fmt(bySrc("Vendor"))} positions`],[avgTat!=null?avgTat+" d":"—","Avg closure TAT","Start date to closure date"]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],[open.concat(tent,hold),cm,closed.filter(r=>r.source==="Bench"),closed.filter(r=>r.source==="TA team"),closed.filter(r=>r.source==="Vendor"),closed][i])));
   const parts=S.dm.links?[dmLinksPanel(),cards]:[cards];
   if(S.dm.pf==="IndiGo"){
     const IR=all.filter(r=>r.portfolio==="IndiGo"), st=(rs)=>({o:pos(rs.filter(r=>r.status==="Open")),c:pos(rs.filter(r=>r.status==="Closed")),b:pos(rs.filter(r=>r.status==="Closed"&&r.source==="Bench")),t:(a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null)(rs.filter(r=>r.status==="Closed"&&r.daysOpen!=null).map(r=>r.daysOpen))});
@@ -3256,7 +3257,7 @@ function renderRecruit(){
   const L=C.list, open=C.roles.filter(r=>!r.done);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
   [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",`${fmt(open.reduce((a,r)=>a+r.positions,0))} positions`],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("open","Open roles"),open,by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
 
   { const H=S.taHist&&S.taHist.days; const tot=k=>d=>Object.values(d||{}).reduce((a,x)=>a+(x[k]||0),0); decorateKpis(kp,[null,tot("open"),tot("shared"),tot("interviewed"),tot("offers"),null],H); }
   // auto-assign ladder
@@ -3397,7 +3398,7 @@ function renderRcPerson(C,x,body){
     catch(_){ toast("Copy didn't work in this browser. Use Print / PDF instead."); } };
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(7,minmax(0,1fr))"});
   [[fmt(x.open),"Open roles",x.open>=Q?`At quota (${Q})`:`${fmt(x.openPos)} positions`],[fmt(r.offersM??0),`Offers in ${month}`,"By offer date"],[fmt(r.joinsM??0),`Joined in ${month}`,"By date of joining"],[fmt(r.offers??0),"Offers to date",""],[fmt(r.joins??0),"Joined to date",""],[d(r.offerTat),"Avg offer TAT","Req date to offer"],[d(r.joinTat),"Avg joining TAT","Req date to joining"]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(ym=>[x.roles.filter(r=>!r.done),()=>openList(`Offers in ${month}`,P.mine.filter(p=>(p.offerDate||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList(`Joined in ${month}`,P.mine.filter(p=>p.joined&&(p.doj||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offers to date",P.mine,{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Joined to date",P.mine.filter(p=>p.joined),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offer TAT",P.mine.filter(p=>p.offerTat!=null).map(p=>({name:p.name,role:p.role,n:p.offerTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]}),()=>openList("Joining TAT",P.mine.filter(p=>p.joinTat!=null).map(p=>({name:p.name,role:p.role,n:p.joinTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]})])(rcToday().slice(0,7))[i])));
   const fmax=Math.max(1,...P.funnel.map(f=>f[1])); const fBox=el("div");
   hbars(fBox,P.funnel.map(([l,v],i)=>({label:l,value:v,color:"var(--accent)",title:i?`${l}: ${v} (${P.funnel[i-1][1]?Math.round(v/P.funnel[i-1][1]*100):0}% of ${P.funnel[i-1][0].toLowerCase()})`:`${l}: ${v}`})));
   const remind=el("div");
@@ -3631,7 +3632,7 @@ function srcView(D,who,teamName,clearWho){
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(5,minmax(0,1fr))"});
   const days=new Set(M.map(a=>a.recruiter+"|"+a.date)).size, recs=new Set(M.map(a=>a.recruiter)).size;
   [[fmt(T.reach),"Reach-outs",`${mLabel(ym)}`],[fmt(T.resp),"Responses",`${pct(T.resp,T.reach)} response rate`],[fmt(T.int),"Interested",`${pct(T.int,T.resp)} of responses`],[fmt(T.shared),"Profiles shared",`${pct(T.shared,T.reach)} of reach-outs`],[fmt(days),"Days logged",`${recs} recruiter${recs===1?"":"s"}`]]
-    .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null)));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("reach","Reach-outs"),by("resp","Responses"),by("int","Interested"),by("shared","Profiles shared"),by("","Rows logged")])((k,lb)=>()=>{ const m=new Map(); M.forEach(a=>m.set(a.recruiter,(m.get(a.recruiter)||0)+(k?Number(a[k])||0:1))); openList(lb,[...m.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}); })[i])));
   const T2=(head,rows,foot)=>el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map((h,i)=>el("th",{class:"nosort"+(i?" num":"")},h)))),
     el("tbody",null,...rows.map(r=>el("tr",null,...r.map((v,i)=>el("td",{class:i?"num":null},i===0?el("b",null,String(v)):String(v))))),...(foot?[el("tr",null,...foot.map((v,i)=>el("td",{class:i?"num":null},el("b",null,String(v)))))]:[]))));
   // where candidates came from (Candidate Pipeline Source), same month
@@ -4134,7 +4135,7 @@ function renderOverview(){
   K(fmt(bill.length),"Billable", n? `${pct(bill.length,n)}% of headcount · click for split`:"", openBillSplit);
   K(fmt(bench.length),"On bench", n? `${pct(bench.length,n)}% of headcount`:"", ()=>{S.bnTab="free";go("bench");});
   K(fmt(roll.length),"Rolling off in 30 days","Ready to redeploy", ()=>{S.bnTab="rolling";go("bench");});
-  K(avgAlloc==null?"—":avgAlloc+"%","Avg allocation","Across billable people");
+  K(avgAlloc==null?"—":avgAlloc+"%","Avg allocation","Across billable people",()=>openList("Allocation of billable people",allocs.slice().sort((a,b)=>a.alloc-b.alloc)));
   K(fmt(free.length),"Deployable pool","Free, rolling off or partial", ()=>go("bench"));
   decorateKpis(k,["n","bill","bench","roll",null,"free"],S.wfHist&&S.wfHist.days); countUp(k,"overview"); renderBrief(); wfSnapshot();
 
@@ -4263,6 +4264,36 @@ function openDrawer(e,opts){
   d.classList.add("on"); $("#scrim").classList.add("on");
   if(opts&&opts.deploy){ S.deployPre=typeof opts.deploy==="object"?opts.deploy:null; $("#drawer .dr-foot .btn.primary")&&$("#drawer .dr-foot .btn.primary").click(); }
 }
+// Every KPI tile can open what's behind its number. kpiEl builds a tile; act is a list (opens openList) or a function.
+function kpiEl(v,l,sb,act,color){
+  const fn=typeof act==="function"?act:Array.isArray(act)?()=>openList(String(l),act):null;
+  return el("div",fn?{class:"kpi click",role:"button",tabindex:"0",title:"Click to see the list",onclick:fn,onkeydown:ev=>{ if(ev.key==="Enter") fn(); }}:{class:"kpi"},
+    el("div",{class:"v",style:color?`color:${color}`:""},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null);
+}
+const OL_COLS=[["Name","name"],["Role","role"],["Role","title"],["Recruiter","recruiter"],["Portfolio","portfolio"],["Account","account"],["Stream","igStream"],["Location","location"],["Positions","positions"],["Status","status"],["Stage","stage"],["Source","source"],["Via","via"],["Date","date"],["Closed","closed"],["People","people"],["Count","n"]];
+function openList(title,items,opt){
+  opt=opt||{}; items=items||[]; const d=$("#drawer"), people=items.length&&items[0]&&items[0]._key!==undefined&&"_deploy" in items[0];
+  const cols=opt.cols||(people?null:OL_COLS.filter(([h,k],i,a)=>items.some(x=>x&&x[k]!=null&&x[k]!=="")&&a.findIndex(y=>y[0]===h&&items.some(x=>x&&x[y[1]]!=null&&x[y[1]]!==""))===i).slice(0,6));
+  const total=people?items.length:(items.some(x=>x&&x.positions)&&!opt.cols?items.reduce((a,x)=>a+(Number(x.positions)||1),0):items.length);
+  const split=(lbl,fn)=>{ const m=new Map(); items.forEach(x=>{ const k=fn(x)||"Not set"; m.set(k,(m.get(k)||0)+1); }); if(m.size<2) return null;
+    return el("div",{class:"dr-sec"},el("h4",null,lbl),el("div",{class:"chips"},...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,v])=>el("span",{class:"chip"},`${k}: ${fmt(v)}`)))); };
+  const sec=people?[split("By portfolio",e=>partnerOf(e)||(e._cx?"AIONOS CX":pfOf(e))||"AIONOS"),split("By status",e=>e.status)]
+    :[split("By portfolio",x=>x.portfolio||x.account||x.pf),split("By status",x=>x.status||x.stage)];
+  const LIM=300, shown=items.slice(0,LIM);
+  const head=people?["Name","Employee ID","Status","Portfolio","Location"]:cols.map(c=>c[0]);
+  const tb=el("tbody",null,...shown.map(x=>people
+    ?el("tr",{style:"cursor:pointer",onclick:()=>openDrawer(x)},el("td",{class:"who"},el("b",null,x.name||"—"),el("span",null,x.designation||"")),el("td",null,x.id||""),el("td",null,x.status||""),el("td",null,partnerOf(x)||pfOf(x)||"AIONOS"),el("td",null,x.location||""))
+    :el("tr",x&&x.go?{style:"cursor:pointer",onclick:()=>{ closeDrawer(); x.go(); }}:null,...cols.map(([,k])=>el("td",null,x[k]==null?"":typeof x[k]==="number"?fmt(x[k]):String(x[k]))))));
+  d.replaceChildren(
+    el("div",{class:"dr-head"},el("h2",null,title),el("p",null,opt.note||`${fmt(total)} ${people?"people":items.length===total?"rows":"positions"}`)),
+    el("div",{class:"dr-body"},...sec.filter(Boolean),
+      items.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"Nothing to show."),
+      items.length>LIM?el("p",{class:"hint"},`Showing ${LIM} of ${fmt(items.length)}. Export to see all.`):null),
+    el("div",{class:"dr-foot"},
+      items.length?el("button",{class:"btn",onclick:()=>saveXlsx(people?rowsForExport(items):items.map(x=>Object.fromEntries(cols.map(([h,k])=>[h,x[k]??""]))),`${String(title).replace(/[^a-z0-9]+/gi,"-").toLowerCase()}.xlsx`,"List")},"Export to Excel"):null,
+      el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  d.classList.add("on"); $("#scrim").classList.add("on");
+}
 // Billable split: one total everywhere, the breakdown opens on click
 function billSplit(aioOnly){
   const B=S.emps.filter(e=>(!aioOnly||!partnerOf(e))&&e.status==="Billable"||e.status==="Partially billable"), m=new Map();
@@ -4361,9 +4392,9 @@ function renderBenchAccounts(){
   const L=S.emps, bench=L.filter(e=>e.status==="Bench"), own=L.filter(e=>!partnerOf(e));
   const billAll=own.filter(e=>e.status==="Billable"||e.status==="Partially billable"), bill=billAll.length, cx=own.filter(e=>e._cx).length, corp=own.filter(e=>e.status==="Non-billable"||e.status==="Internal").length;
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px"});
-  [[fmt(bench.length),"Total bench",`${fmt(bench.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(bench.filter(e=>partnerOf(e)).length)} partners`],
-   [fmt(bill),"AIONOS billable","Click for split",()=>openBillSplit(true)],[fmt(corp),"AIONOS corporate (non-billable)","Non-billable and internal staff"]]
-    .forEach(([v,l,sb,fn])=>kp.append(el("div",fn?{class:"kpi click",role:"button",tabindex:"0",onclick:fn}:{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
+  [[fmt(bench.length),"Total bench",`${fmt(bench.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(bench.filter(e=>partnerOf(e)).length)} partners`,()=>openList("Total bench",bench)],
+   [fmt(bill),"AIONOS billable","Click for split",()=>openBillSplit(true)],[fmt(corp),"AIONOS corporate (non-billable)","Non-billable and internal staff",()=>openList("AIONOS corporate (non-billable)",own.filter(e=>e.status==="Non-billable"||e.status==="Internal"))]]
+    .forEach(([v,l,sb,fn])=>kp.append(kpiEl(v,l,sb,fn)));
   const acc=new Map(); bench.forEach(e=>{ const a=pfOf(e)||"AIONOS"; if(!acc.has(a)) acc.set(a,[]); acc.get(a).push(e); });
   const rows=[...acc.entries()].sort((a,b)=>b[1].length-a[1].length);
   const avg=list=>{ const d=list.map(e=>e._benchDays).filter(v=>v!=null); return d.length?Math.round(d.reduce((x,y)=>x+y,0)/d.length):null; };
@@ -5897,7 +5928,7 @@ function renderHome(){
   box.replaceChildren(...head,
     kpis([[fmt(high),"Urgent items","Act now",high?"var(--bad)":"var(--good)",()=>{ S.sla.open="over"; go("sla"); }],[fmt(T["Billable"]||0),"Billable","Click for split","var(--good)",openBillSplit],[fmt(T["On bench"]||0),"On bench","",null,()=>go("bench")],
       [fmt((slaChecks().find(c=>c.k==="roll")||{rows:[]}).rows.length),"Rolling off in 30 days","",null,()=>go("alloc")],[fmt(T["Open positions"]||0),"Open positions","",null,()=>go("demand")],
-      [fmt(N.nb),"New billable joiners","This month","var(--good)"],[fmt(N.bu),"Utilised from bench","This month","var(--warn)"]]),
+      [fmt(N.nb),"New billable joiners","This month","var(--good)",()=>go("recruit")],[fmt(N.bu),"Utilised from bench","This month","var(--warn)",()=>openList("Utilised from bench this month",dmRows().filter(r=>r.status==="Closed"&&r.source==="Bench"&&((r.joinDate||r.closed)||"").startsWith(rcToday().slice(0,7))))]]),
     el("div",{class:"home-grid"},inbox,week));
 }
 /* ===== Help panel per page ===== */
