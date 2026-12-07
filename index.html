@@ -1419,8 +1419,8 @@ const isCX=e=>/\bbpo\b|^\s*cx\s*$|customer\s*experience/i.test(e.unit||"")||(/\b
 function enrich(r,key){
   const e=Object.assign({},r); e._key=key;
   e.status = STATUSES.includes(e.status)? e.status : normStatus(e.status);
-  // CX: AIONOS CX (BPO) is all billed to IndiGo, so it counts as Billable with a CX tag; partner CX (CA BPO) keeps the CX status
-  e._cx=isCX(e); if(e._cx){ if(partnerOf(e)) e.status="CX"; else { e.status="Billable"; if(!String(e.customer||"").trim()||e.customer==="-") e.customer="IndiGo"; } }
+  // CX (BPO) counts as Billable (AIONOS CX is billed to IndiGo); the _cx tag keeps it out of IT pools
+  e._cx=isCX(e); if(e._cx){ e.status="Billable"; if(!partnerOf(e)&&(!String(e.customer||"").trim()||e.customer==="-")) e.customer="IndiGo"; }
   e.exp = e.exp===""||e.exp==null? null : Number(e.exp);
   e.alloc = e.allocation===""||e.allocation==null? null : Number(e.allocation);
   const sk = [e.primarySkill, ...splitSkills(e.skills)].filter(Boolean);
@@ -1859,7 +1859,7 @@ function leaderData(){
   const L=S.emps, pos=r=>Number(r.positions)||1, sum=a=>a.reduce((t,r)=>t+pos(r),0);
   const D=dmRows(), open=D.filter(r=>r.status==="Open"&&r.type!=="Tentative"), tent=D.filter(r=>r.status==="Open"&&r.type==="Tentative"), hold=D.filter(r=>r.status==="On hold");
   const bench=L.filter(e=>e.status==="Bench"), roll=L.filter(e=>e._deploy==="rolling");
-  const catOf=e=>e._cx&&partnerOf(e)?"cx":e.status==="Billable"||e.status==="Partially billable"?"bill":e.status==="CX"?"cx":e.status==="Non-billable"||e.status==="Internal"?"corp":e.status==="Bench"?"bench":"other";
+  const catOf=e=>e.status==="Billable"||e.status==="Partially billable"?"bill":e.status==="CX"?"cx":e.status==="Non-billable"||e.status==="Internal"?"corp":e.status==="Bench"?"bench":"other";
   const cnt={}; L.forEach(e=>{ const c=catOf(e); cnt[c]=(cnt[c]||0)+1; });
   const pc=v=>L.length?`${Math.round(v/L.length*100)}% of employees`:"";
   const tiles=[[L.length,"Total employees",`${fmt(L.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(L.filter(e=>partnerOf(e)).length)} partners`],
@@ -1880,7 +1880,7 @@ function leaderData(){
 }
 // Draws the Leadership view from those totals (signed in, or opened by share link)
 function leaderView(d){
-  const CATS=[["bill","Billable"],["cx","CX (partner BPO)"],["corp","Corporate"],["bench","Bench"],["other","Other"]], dash=v=>v?fmt(v):"—";
+  const CATS=[["bill","Billable"],["corp","Corporate"],["bench","Bench"],["other","Other"]], dash=v=>v?fmt(v):"—";
   const meter=(v,max)=>el("div",{class:"ld-meter"},el("i",{style:`width:${Math.round(v/max*100)}%`}));
   const parts=[];
   const kp=el("div",{class:"kpis",style:`grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr));margin-bottom:18px`});
