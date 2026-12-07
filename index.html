@@ -1862,8 +1862,9 @@ function leaderData(){
   const catOf=e=>e._cx?"cx":e.status==="Billable"||e.status==="Partially billable"?"bill":e.status==="CX"?"cx":e.status==="Non-billable"||e.status==="Internal"?"corp":e.status==="Bench"?"bench":"other";
   const cnt={}; L.forEach(e=>{ const c=catOf(e); cnt[c]=(cnt[c]||0)+1; });
   const pc=v=>L.length?`${Math.round(v/L.length*100)}% of employees`:"";
+  const aioCx=L.filter(e=>e._cx&&!partnerOf(e)).length, billAll=(cnt.bill||0)+aioCx;
   const tiles=[[L.length,"Total employees",`${fmt(L.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(L.filter(e=>partnerOf(e)).length)} partners`],
-   [cnt.bill||0,"Billable (IT)",pc(cnt.bill||0)],[cnt.cx||0,"CX (billable to IndiGo)",pc(cnt.cx||0)],[cnt.corp||0,"Corporate (non-billable)",pc(cnt.corp||0)],
+   [billAll,"Billable",pc(billAll)],[cnt.cx||0,"CX (billable to IndiGo)",pc(cnt.cx||0)],[cnt.corp||0,"Corporate (non-billable)",pc(cnt.corp||0)],
    [bench.length,"On bench",`${pc(bench.length)}${roll.length?`, ${fmt(roll.length)} rolling off`:""}`],
    [sum(open),"Open positions",[tent.length&&`+${fmt(sum(tent))} tentative`,hold.length&&`${fmt(sum(hold))} on hold`].filter(Boolean).join(", ")||"Confirmed demand"]];
   const co=new Map(); L.forEach(e=>{ const k=partnerOf(e)||"AIONOS"; if(!co.has(k)) co.set(k,{n:0}); const x=co.get(k); x.n++; const c=catOf(e); x[c]=(x[c]||0)+1; });
@@ -4124,21 +4125,21 @@ function renderAiPanel(){
 function renderOverview(){
   const L=S.emps, n=L.length;
   const bill=L.filter(e=>e.status==="Billable"||e.status==="Partially billable");
-  const bench=L.filter(e=>e.status==="Bench"), cx=L.filter(e=>e._cx).length, itN=n-cx;
+  const bench=L.filter(e=>e.status==="Bench"), cx=L.filter(e=>e._cx).length;
   const roll=L.filter(e=>e._deploy==="rolling");
   const free=L.filter(e=>e._deploy!=="engaged");
   const allocs=bill.filter(e=>e.alloc!=null); const avgAlloc=allocs.length? Math.round(allocs.reduce((a,e)=>a+e.alloc,0)/allocs.length):null;
   const k=$("#kpis"); k.replaceChildren();
   const K=(v,l,s,f)=>k.append(el("div",{class:"kpi"+(f?" click":""),onclick:f||null,role:f?"button":null,tabindex:f?"0":null},el("div",{class:"v"},v),el("div",{class:"l"},l),s?el("div",{class:"s"},s):null));
   K(fmt(n),"Total headcount", `${countBy(L,e=>e.entity).length} entities, ${countBy(L,e=>e.region).length} regions${cx?`, ${fmt(cx)} CX`:""}`, ()=>openDir({}));
-  K(fmt(bill.length),"Billable", itN? `${pct(bill.length,itN)}% of headcount${cx?" (excl. CX)":""}`:"", ()=>openDir({status:"Billable"}));
+  K(fmt(bill.length),"Billable", n? `${pct(bill.length,n)}% of headcount`:"", ()=>openDir({status:"Billable"}));
   K(fmt(bench.length),"On bench", n? `${pct(bench.length,n)}% of headcount`:"", ()=>{S.bnTab="free";go("bench");});
   K(fmt(roll.length),"Rolling off in 30 days","Ready to redeploy", ()=>{S.bnTab="rolling";go("bench");});
   K(avgAlloc==null?"—":avgAlloc+"%","Avg allocation","Across billable people");
   K(fmt(free.length),"Deployable pool","Free, rolling off or partial", ()=>go("bench"));
   decorateKpis(k,["n","bill","bench","roll",null,"free"],S.wfHist&&S.wfHist.days); countUp(k,"overview"); renderBrief(); wfSnapshot();
 
-  $("#hero-sub").textContent = n? `${fmt(n)} people, ${pct(bill.length,itN)}% billable${cx?` (excluding ${fmt(cx)} CX)`:""}` : "";
+  $("#hero-sub").textContent = n? `${fmt(n)} people, ${fmt(bill.length)} billable (${pct(bill.length,n)}%)` : "";
   const band=$("#status-band"), leg=$("#status-legend"); band.replaceChildren(); leg.replaceChildren();
   STATUSES.forEach(s=>{ const c=L.filter(e=>e.status===s).length; if(!c) return;
     band.append(el("div",{class:"seg",style:`flex:${c};background:${ST_COLOR[s]}`,title:`${s}: ${fmt(c)} (${pct(c,n)}%)`,onclick:()=>openDir({status:s})}));
@@ -4340,10 +4341,10 @@ S.bnAcc=null;
 function renderBenchAccounts(){
   const box=$("#bn-acc"); if(!box) return;
   const L=S.emps, bench=L.filter(e=>e.status==="Bench"), own=L.filter(e=>!partnerOf(e));
-  const billAll=own.filter(e=>e.status==="Billable"||e.status==="Partially billable"), bill=billAll.length, cx=own.filter(e=>e._cx).length, itBill=billAll.filter(e=>!e._cx).length, corp=own.filter(e=>e.status==="Non-billable"||e.status==="Internal").length;
+  const billAll=own.filter(e=>e.status==="Billable"||e.status==="Partially billable"), bill=billAll.length, cx=own.filter(e=>e._cx).length, corp=own.filter(e=>e.status==="Non-billable"||e.status==="Internal").length;
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px"});
   [[fmt(bench.length),"Total bench",`${fmt(bench.filter(e=>!partnerOf(e)).length)} AIONOS, ${fmt(bench.filter(e=>partnerOf(e)).length)} partners`],
-   [fmt(bill),"AIONOS billable",`${fmt(itBill)} IT + ${fmt(cx)} CX`],[fmt(cx),"AIONOS CX","Billable to IndiGo (BPO)"],[fmt(corp),"AIONOS corporate (non-billable)","Non-billable and internal staff"]]
+   [fmt(bill),"AIONOS billable","Includes CX billed to IndiGo"],[fmt(cx),"AIONOS CX","Billable to IndiGo (BPO)"],[fmt(corp),"AIONOS corporate (non-billable)","Non-billable and internal staff"]]
     .forEach(([v,l,sb])=>kp.append(el("div",{class:"kpi"},el("div",{class:"v"},v),el("div",{class:"l"},l),el("div",{class:"s"},sb))));
   const acc=new Map(); bench.forEach(e=>{ const a=pfOf(e)||"AIONOS"; if(!acc.has(a)) acc.set(a,[]); acc.get(a).push(e); });
   const rows=[...acc.entries()].sort((a,b)=>b[1].length-a[1].length);
@@ -5656,7 +5657,7 @@ document.addEventListener("keydown",ev=>{ if($("#wrapd").hidden) return; if(ev.k
 S.pres={i:0,t:null,play:true,slides:[]};
 function presSlides(){
   const d=S.shared&&S.shareData?S.shareData:leaderData(), month=new Date().toLocaleDateString("en-GB",{month:"long",year:"numeric"}), out=[], n=v=>fmt(v||0);
-  const T=Object.fromEntries((d.tiles||[]).map(t=>[t[1],t])), tot=(T["Total employees"]||[0])[0]||0, bill=((T["Billable (IT)"]||[0])[0]||0)+((T["CX (billable to IndiGo)"]||[0])[0]||0), bench=(T["On bench"]||[0])[0]||0, open=(T["Open positions"]||[0])[0]||0;
+  const T=Object.fromEntries((d.tiles||[]).map(t=>[t[1],t])), tot=(T["Total employees"]||[0])[0]||0, bill=(T["Billable"]||[0])[0]||0, bench=(T["On bench"]||[0])[0]||0, open=(T["Open positions"]||[0])[0]||0;
   const pct=(a,b)=>b?Math.round(a/b*100):0;
   out.push({cls:"cover",html:`<div class="kick">AIONOS · Resource Management Group</div><h2 style="max-width:none">RMG review<br>${esc(month)}</h2><div class="sub">Live figures from the RMG app, as of ${esc(ldStamp(S.shared?S.shareAt:undefined))}.</div>`});
   out.push({html:`<div class="kick">People</div><h2>${pct(bill,tot)}% of our ${n(tot)} people are billable</h2><div class="pgrid">${[[tot,"employees"],[bill,"billable"],[(T["CX (billable to IndiGo)"]||[0])[0],"of them CX (IndiGo)"],[(T["Corporate (non-billable)"]||[0])[0],"corporate"],[bench,"on bench"]].map(([v,l])=>`<div class="pstat"><div class="n">${n(v)}</div><div class="l">${l}</div></div>`).join("")}</div>`});
@@ -5876,7 +5877,7 @@ function renderHome(){
       el("li",null,el("b",null,"Utilised from bench this month"),el("span",null,fmt(N.bu)))),
     el("div",{style:"margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"},el("button",{class:"btn",onclick:()=>go("sla")},"SLA Watchdog"),el("button",{class:"btn",onclick:()=>go("leader")},"Leadership view")));
   box.replaceChildren(...head,
-    kpis([[fmt(high),"Urgent items","Act now",high?"var(--bad)":"var(--good)",()=>{ S.sla.open="over"; go("sla"); }],[fmt(T["On bench"]||0),"On bench","",null,()=>go("bench")],
+    kpis([[fmt(high),"Urgent items","Act now",high?"var(--bad)":"var(--good)",()=>{ S.sla.open="over"; go("sla"); }],[fmt(T["Billable"]||0),"Billable","","var(--good)",()=>go("leader")],[fmt(T["On bench"]||0),"On bench","",null,()=>go("bench")],
       [fmt((slaChecks().find(c=>c.k==="roll")||{rows:[]}).rows.length),"Rolling off in 30 days","",null,()=>go("alloc")],[fmt(T["Open positions"]||0),"Open positions","",null,()=>go("demand")],
       [fmt(N.nb),"New billable joiners","This month","var(--good)"],[fmt(N.bu),"Utilised from bench","This month","var(--warn)"]]),
     el("div",{class:"home-grid"},inbox,week));
