@@ -114,6 +114,13 @@ textarea.inp{resize:vertical;min-height:70px}
 .kpi{padding:16px 18px;border-right:1px solid var(--line);cursor:default}
 .kpi:last-child{border-right:0}
 .kpi.click{cursor:pointer}
+.ceo-sum .ceo-row{display:flex;gap:12px;align-items:flex-start;padding:10px 8px;border-radius:8px;border-bottom:1px solid var(--line)}
+.ceo-sum .ceo-row:last-of-type{border-bottom:0}
+.ceo-sum .ceo-row.click{cursor:pointer}
+.ceo-sum .ceo-row.click:hover{background:var(--surface-2)}
+.ceo-sum .dot{flex:0 0 12px;height:12px;border-radius:50%;margin-top:6px}
+.ceo-sum .t{font-size:17px;line-height:1.45}
+.ceo-sum .why{color:var(--muted);font-size:13px;margin-top:2px}
 .kpi.click:hover{background:var(--surface-2)}
 .kpi .v{font-family:var(--display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .kpi .l{font-size:12.5px;color:var(--muted);margin-top:4px}
@@ -1882,10 +1889,10 @@ function leaderData(){
 function leaderView(d){
   const CATS=[["bill","Billable"],["corp","Corporate"],["bench","Bench"],["other","Other"]], dash=v=>v?fmt(v):"—";
   const meter=(v,max)=>el("div",{class:"ld-meter"},el("i",{style:`width:${Math.round(v/max*100)}%`}));
-  const parts=[];
+  const parts=[ceoSummary(d)];
   const kp=el("div",{class:"kpis",style:`grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr));margin-bottom:18px`});
   const LA={"Total employees":()=>openList("All employees",S.emps),"Billable":openBillSplit,"Corporate (non-billable)":()=>openList("Corporate (non-billable)",S.emps.filter(e=>e.status==="Non-billable"||e.status==="Internal")),"On bench":()=>openList("On bench",S.emps.filter(e=>e.status==="Bench")),"Open positions":()=>openList("Open positions",dmRows().filter(r=>r.status==="Open"))};
-  d.tiles.forEach(([v,l,sb])=>kp.append(kpiEl(fmt(v),l,sb,LA[l])));
+  d.tiles.forEach(([v,l,sb])=>kp.append(kpiEl(fmt(v),l,sb,S.shared?null:LA[l])));
   parts.push(kp);
   parts.push(el("div",{class:"panel",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"Employees by company"),
     el("p",{class:"hint"},"Billable includes partially billable. Corporate is non-billable and internal staff. Other is shadow resources and people with no billing status yet."),
@@ -4263,6 +4270,25 @@ function openDrawer(e,opts){
   );
   d.classList.add("on"); $("#scrim").classList.add("on");
   if(opts&&opts.deploy){ S.deployPre=typeof opts.deploy==="object"?opts.deploy:null; $("#drawer .dr-foot .btn.primary")&&$("#drawer .dr-foot .btn.primary").click(); }
+}
+// One-minute summary for the CEO: plain sentences, a traffic light each, counts only (safe on the share link)
+function ceoSummary(d){
+  const T=Object.fromEntries(d.tiles.map(t=>[t[1],t])), v=k=>(T[k]||[0])[0]||0, tot=v("Total employees"), bill=v("Billable"), bench=v("On bench"), corp=v("Corporate (non-billable)"), open=v("Open positions");
+  const A=d.accTot||{}, P=d.pfTot||{}, pc=x=>tot?Math.round(x/tot*100):0, top=(d.pf||[]).find(x=>x[1].open);
+  const live=!S.shared, L=f=>live?f:null;
+  const G="var(--good)",Am="var(--warn)",R="var(--bad)";
+  const rows=[
+    [null,`We have <b>${fmt(tot)}</b> people. ${esc((T["Total employees"]||[])[2]||"")}.`,"Everyone on the books, including partner companies.",L(()=>openList("All employees",S.emps))],
+    [pc(bill)>=75?G:pc(bill)>=60?Am:R,`<b>${fmt(bill)}</b> of them (${pc(bill)}%) are <b>billable</b>: a client pays for their time.`,"This is what earns revenue. Higher is better.",L(openBillSplit)],
+    [pc(bench)<=5?G:pc(bench)<=10?Am:R,`<b>${fmt(bench)}</b> are <b>on bench</b>: paid by us, not billed to anyone.${A.over30?` ${fmt(A.over30)} have waited more than 30 days.`:""}`,"Bench costs money. Lower is better; long waits need action.",L(()=>openList("On bench",S.emps.filter(e=>e.status==="Bench")))],
+    [A.roll?Am:G,`<b>${fmt(A.roll||0)}</b> finish their project in the next 30 days and need a next role.`,"Plan them into open positions now, or they move to bench.",L(()=>openList("Rolling off in 30 days",S.emps.filter(e=>e._deploy==="rolling")))],
+    [open?Am:G,`<b>${fmt(open)}</b> positions are open to fill.${top?` Biggest need: ${esc(top[0])} (${fmt(top[1].open)}).`:""}${P.join||P.off?` So far ${fmt(P.join||0)} joined and ${fmt(P.off||0)} have an offer.`:""}`,"Filling these from bench first saves hiring cost.",L(()=>openList("Open positions",dmRows().filter(r=>r.status==="Open")))],
+    [null,`<b>${fmt(corp)}</b> work in support teams (HR, finance, sales, admin) and are not billed.`,"Needed to run the company; not client work.",L(()=>openList("Corporate (non-billable)",S.emps.filter(e=>e.status==="Non-billable"||e.status==="Internal")))]];
+  return el("div",{class:"panel ceo-sum",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"In one minute"),
+    ...rows.map(([c,html,why,fn])=>{ const t=el("div",{class:"t"}); t.innerHTML=html;
+      return el("div",{class:"ceo-row"+(fn?" click":""),role:fn?"button":null,tabindex:fn?"0":null,onclick:fn,title:fn?"Click to see the list":null},
+        el("span",{class:"dot",style:`background:${c||"var(--line)"}`}),el("div",null,t,el("div",{class:"why"},why))); }),
+    el("p",{class:"hint",style:"margin:10px 0 0"},"Green is healthy, amber needs a look, red needs action."+(live?" Click any line to see the people.":"")));
 }
 // Every KPI tile can open what's behind its number. kpiEl builds a tile; act is a list (opens openList) or a function.
 function kpiEl(v,l,sb,act,color){
