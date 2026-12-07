@@ -4110,7 +4110,7 @@ function renderAiPanel(){
       el("button",{class:"btn sm",onclick:async()=>{ await mdCheck(); renderAiPanel(); }},"Check connection"),
       el("button",{class:"btn sm primary",onclick:async ev=>{ ev.target.disabled=true; ev.target.textContent="Testing… (up to a minute)"; await mdLab(); renderAiPanel(); }},"Test Meridian")),
     S.mdLab?mdLabView(S.mdLab):null,
-    el("p",{class:"hint"},"Visible to RMG admins only. Every Ask AI question goes to the RMG Agent on Meridian with the app guide, the live figures and details for that question. If Meridian can't answer, the app's built-in answers are shown. Fix a refused key by putting a fresh one from the agent's Invoke page in MERIDIAN_KEY in Vercel."),
+    el("p",{class:"hint"},"Visible to RMG admins only. Every Ask AI question goes to the RMG Agent on Meridian with the app guide, the live figures and details for that question. If Meridian can't answer, the app's built-in answers are shown. It signs in as the RMG WEB APP system (client id rmg-web-app) with the private key in MERIDIAN_PRIVATE_KEY in Vercel. If it's refused, run Test Meridian."),
     el("h4",{style:"margin:14px 0 6px"},`Feedback from users (${fmt(items.length)}, ${fmt(bad)} marked wrong)`),
     items.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["When","Who","Question","Answer","Verdict","Answered by"].map(h=>el("th",{class:"nosort"},h)))),
       el("tbody",null,...items.slice(0,60).map(x=>el("tr",null,el("td",null,new Date(x.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})),el("td",null,x.by||"—"),

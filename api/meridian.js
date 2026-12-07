@@ -10,7 +10,8 @@
 // Env vars:
 //   MERIDIAN_PRIVATE_KEY  the private key (.pem) of the system added on the agent's Invoke page (Add a system →
 //                         Generate a key pair). Each call carries a short ES256 token signed with it.
-//   MERIDIAN_KEY_ID       the key id shown next to "Key pair" in the Callers list (e.g. TYfcCmMoLX7f)
+//   MERIDIAN_CLIENT_ID    optional: the system's client id (its id in Meridian's /api/calling-systems), default rmg-web-app
+//   MERIDIAN_KEY_ID       optional: worked out from the private key
 //   MERIDIAN_TOKEN_STYLE  optional: the token layout that worked (Check connection reports it), to skip trying
 //   MERIDIAN_KEY          older plain key, used only when no private key is set
 //   MERIDIAN_URL    default https://meridian.southindia.cloudapp.azure.com:8443
@@ -61,7 +62,8 @@ const MD_HOST = MD_URL.replace(/:\d+$/, "");
 const AUDS = [["host", MD_URL], ["agent", AGENT_URL], ["conversations", AGENT_URL + "/conversations"], ["host-noport", MD_HOST], ["agent-noport", MD_HOST + "/api/agents/" + MD_AGENT], ["name", MD_AGENT], ["mcp", MD_URL + "/api/mcp/agents/" + MD_AGENT], ["none", null]];
 const STYLES = [];
 for (const [an, aud] of AUDS) STYLES.push({ n: `client-${an}`, enc: "jose", kid: "none", aud });
-let styleIx = Math.max(-1, STYLES.findIndex(x => x.n === String(process.env.MERIDIAN_TOKEN_STYLE || "").trim()));
+// Confirmed with Test Meridian on 7 Dec 2026: Meridian accepts aud = its base URL (with the port). Others are only a fallback.
+let styleIx = Math.max(0, STYLES.findIndex(x => x.n === (String(process.env.MERIDIAN_TOKEN_STYLE || "").trim() || "client-host")));
 function token(st) {
   const now = Math.floor(Date.now() / 1000);
   const head = { alg: "ES256", typ: "JWT" };
@@ -211,7 +213,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ conversation_id: conv, status: d.status === "paused" ? "pending" : d.status || "pending", reply: d.reply || "", context_used: used });
   } catch (e) {
     if (e && (e.status === 401 || e.status === 403)) return fail(res, 502, "meridian_key", signing()
-      ? `Meridian refused the signed token (${e.status}) in every layout tried.${refusals.length ? " Meridian said: " + (() => { const seen = new Map(); refusals.forEach(x => { const m = x.match(/^([^:]+): (.*)$/) || [0, "?", x]; const k = m[2].replace(/"[^"]{20,}"/g, '"…"'); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(m[1]); }); return [...seen].map(([k, v]) => `${v.join(", ")} → ${k}`).join(" | "); })() + "." : ""} Check MERIDIAN_KEY_ID matches the Callers list${KID && thumbprint().startsWith(KID) ? " (it matches this key's fingerprint)" : ""} and that the private key is the one from RMG WEB APP.`
+      ? `Meridian refused the signed token (${e.status}) in every layout tried.${refusals.length ? " Meridian said: " + (() => { const seen = new Map(); refusals.forEach(x => { const m = x.match(/^([^:]+): (.*)$/) || [0, "?", x]; const k = m[2].replace(/"[^"]{20,}"/g, '"…"'); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(m[1]); }); return [...seen].map(([k, v]) => `${v.join(", ")} → ${k}`).join(" | "); })() + "." : ""} Check that MERIDIAN_PRIVATE_KEY is RMG WEB APP's key (${KID}) and that the system's client id is ${CLIENT_ID}.`
       : `Meridian refused the key (${e.status}). Add MERIDIAN_PRIVATE_KEY and MERIDIAN_KEY_ID in Vercel and redeploy.`);
     const unreachable = e && (e.name === "TimeoutError" || /fetch failed|ECONN|ENOTFOUND|EAI_AGAIN/i.test(String(e.message) + String(e.cause && e.cause.code)));
     return fail(res, 502, "meridian", unreachable ? "Couldn't reach Meridian from the site. It may only accept office or VPN traffic." : (e && e.message) || "Meridian didn't answer.");
