@@ -30,7 +30,7 @@ const fail = (res, status, error, message) => res.status(status).json({ error, m
 
 /* ---------- Signed tokens for Meridian (system key pair) ---------- */
 const crypto = require("crypto");
-const KID = String(process.env.MERIDIAN_KEY_ID || "").trim();
+let KID = String(process.env.MERIDIAN_KEY_ID || "").trim(); // if not set, worked out from the key (see below)
 let PRIV;
 function privKey() {
   if (PRIV !== undefined) return PRIV;
@@ -46,6 +46,8 @@ function thumbprint() { // RFC 7638 JWK thumbprint of the public key
   const j = crypto.createPublicKey(privKey()).export({ format: "jwk" });
   return crypto.createHash("sha256").update(JSON.stringify({ crv: j.crv, kty: j.kty, x: j.x, y: j.y })).digest("base64url");
 }
+// Meridian's key id is the first 12 characters of the key's RFC 7638 fingerprint (e.g. YQ07UfVTUnxq), so it needn't be set
+try { if (!KID && privKey()) KID = thumbprint().slice(0, 12); } catch (_) {}
 const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const AGENT_URL = `${MD_URL}/api/agents/${MD_AGENT}`;
 // Meridian doesn't document the token's fields, so the common layouts are tried in turn and the one it accepts is kept
@@ -167,7 +169,7 @@ async function labRun(email) {
     } catch (e) { out.push({ n: c.n, status: 0, ok: false, msg: e && e.name === "TimeoutError" ? "timed out" : String(e && e.message || e).slice(0, 120) }); }
   };
   for (let i = 0; i < cases.length; i += 6) await Promise.all(cases.slice(i, i + 6).map(one));
-  return { url: AGENT_URL, keyId: KID, thumbMatchesKeyId: !!KID && thumbprint().startsWith(KID), results: cases.map(c => out.find(o => o.n === c.n)) };
+  return { url: AGENT_URL, keyId: KID, keyFingerprint: privKey() ? thumbprint().slice(0, 12) : "", thumbMatchesKeyId: !!KID && thumbprint().startsWith(KID), results: cases.map(c => out.find(o => o.n === c.n)) };
 }
 
 module.exports = async function handler(req, res) {
