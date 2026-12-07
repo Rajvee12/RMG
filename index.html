@@ -5330,7 +5330,7 @@ function mdLabView(L){
   const R=(L.results||[]).filter(Boolean), win=R.filter(x=>x.ok);
   return el("div",{style:"margin-top:12px"},
     el("p",{class:"hint",style:win.length?"color:var(--good);font-weight:700":""},win.length?`Meridian accepted: ${win.map(x=>x.n).join(", ")}. Send this screenshot to Claude.`:`Meridian refused all ${R.length} layouts. Send a screenshot of this table to Claude.`),
-    el("p",{class:"hint"},`Key ID used ${L.keyId||"(none)"} · the private key in Vercel is ${L.keyFingerprint||"?"} (find this ID in Meridian's Callers list)${L.thumbMatchesKeyId?"":" · MERIDIAN_KEY_ID doesn't match the private key: delete MERIDIAN_KEY_ID in Vercel"} · ${L.url}`),
+    el("p",{class:"hint"},"Client ID "+(L.clientId||"?")+" · "+`Key ID ${L.keyId||"(none)"} · the private key in Vercel is ${L.keyFingerprint||"?"} (find this ID in Meridian's Callers list)${L.thumbMatchesKeyId?"":" · MERIDIAN_KEY_ID doesn't match the private key: delete MERIDIAN_KEY_ID in Vercel"} · ${L.url}`),
     el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["Layout","Answer","Meridian said"].map(h=>el("th",{class:"nosort"},h)))),
       el("tbody",null,...R.map(x=>el("tr",null,el("td",null,el("b",null,x.n)),el("td",{style:x.ok?"color:var(--good);font-weight:700":""},x.status||"—"),el("td",{style:"white-space:normal"},[x.msg,x.www].filter(Boolean).join(" ")||"—")))))));
 }
