@@ -48,21 +48,25 @@ function thumbprint() { // RFC 7638 JWK thumbprint of the public key
 }
 // Meridian's key id is the first 12 characters of the key's RFC 7638 fingerprint (e.g. YQ07UfVTUnxq), so it needn't be set
 try { if (!KID && privKey()) KID = thumbprint().slice(0, 12); } catch (_) {}
+// The token's iss and sub are the system's client id in Meridian (its id in /api/calling-systems, e.g. rmg-web-app),
+// as in Meridian's own sample code: { iss, sub, aud, iat, exp: iat + 300 }, ES256, no kid.
+const CLIENT_ID = String(process.env.MERIDIAN_CLIENT_ID || "rmg-web-app").trim();
 const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
 const AGENT_URL = `${MD_URL}/api/agents/${MD_AGENT}`;
 // Meridian doesn't document the token's fields, so the common layouts are tried in turn and the one it accepts is kept
 // Meridian finds the system by the token's iss (the key id shown in the Callers list, e.g. TYfcCmMoLX7f) and then checks
 // the signature. Its other rules aren't documented, so these layouts are tried in turn and the accepted one is kept:
 // signature encoding (JOSE r||s or DER), the kid header (key id, full fingerprint or none) and the audience.
-const AUDS = [["agent", AGENT_URL], ["none", null], ["host", MD_URL], ["name", MD_AGENT]];
+const MD_HOST = MD_URL.replace(/:\d+$/, "");
+const AUDS = [["host", MD_URL], ["agent", AGENT_URL], ["conversations", AGENT_URL + "/conversations"], ["host-noport", MD_HOST], ["agent-noport", MD_HOST + "/api/agents/" + MD_AGENT], ["name", MD_AGENT], ["mcp", MD_URL + "/api/mcp/agents/" + MD_AGENT], ["none", null]];
 const STYLES = [];
-for (const enc of ["jose", "der"]) for (const kid of ["id", "none", "thumb"]) for (const [an, aud] of AUDS) STYLES.push({ n: `${enc}-${kid}-${an}`, enc, kid, aud });
+for (const [an, aud] of AUDS) STYLES.push({ n: `client-${an}`, enc: "jose", kid: "none", aud });
 let styleIx = Math.max(-1, STYLES.findIndex(x => x.n === String(process.env.MERIDIAN_TOKEN_STYLE || "").trim()));
 function token(st) {
   const now = Math.floor(Date.now() / 1000);
   const head = { alg: "ES256", typ: "JWT" };
   if (st.kid === "id" && KID) head.kid = KID; else if (st.kid === "thumb") head.kid = thumbprint();
-  const body = { iss: KID, sub: KID, iat: now, exp: now + 60, jti: crypto.randomUUID() };
+  const body = { iss: CLIENT_ID, sub: CLIENT_ID, iat: now, exp: now + 300 };
   if (st.aud) body.aud = st.aud;
   const data = b64(head) + "." + b64(body);
   return data + "." + crypto.sign("sha256", Buffer.from(data), { key: privKey(), dsaEncoding: st.enc === "der" ? "der" : "ieee-p1363" }).toString("base64url");
@@ -126,35 +130,17 @@ const LAB_ADMINS = ["kunal.thakur@aionos.ai", "rajveer.singh1@aionos.ai"];
 function labToken({ head = {}, body = {}, enc = "jose" }) {
   const now = Math.floor(Date.now() / 1000);
   const h = Object.assign({ alg: "ES256", typ: "JWT" }, head); Object.keys(h).forEach(k => h[k] === null && delete h[k]);
-  const b = Object.assign({ iss: KID, sub: KID, iat: now, exp: now + 60 }, body); Object.keys(b).forEach(k => b[k] === null && delete b[k]);
-  if (b.exp === "long") b.exp = now + 300;
+  const b = Object.assign({ iss: CLIENT_ID, sub: CLIENT_ID, iat: now, exp: now + 300 }, body); Object.keys(b).forEach(k => b[k] === null && delete b[k]);
+  if (b.exp === "long") b.exp = now + 300; if (b.exp === "short") b.exp = now + 60;
   const data = b64(h) + "." + b64(b);
   return data + "." + crypto.sign("sha256", Buffer.from(data), { key: privKey(), dsaEncoding: enc === "der" ? "der" : "ieee-p1363" }).toString("base64url");
 }
 function labCases(email) {
-  const host = MD_URL.replace(/:\d+$/, ""), C = [];
-  const add = (n, o) => C.push(Object.assign({ n }, o));
-  add("base (iss=sub=key id, 60 s)", {});
-  add("DER signature", { enc: "der" });
-  add("iss = full fingerprint", { body: { iss: thumbprint(), sub: thumbprint() } });
-  add("iss = system name", { body: { iss: "RMG WEB APP", sub: "RMG WEB APP" } });
-  add("kid header = key id", { head: { kid: KID } });
-  add("no typ header", { head: { typ: null } });
-  add("no sub", { body: { sub: null } });
-  add("sub = your email", { body: { sub: email } });
-  add("sub = system name", { body: { sub: "RMG WEB APP" } });
-  add("exp 5 min", { body: { exp: "long" } });
-  add("with jti", { body: { jti: crypto.randomUUID() } });
-  add("with nbf", { body: { nbf: Math.floor(Date.now() / 1000) - 5 } });
-  for (const [an, aud] of [["agent URL", AGENT_URL], ["conversations URL", AGENT_URL + "/conversations"], ["Meridian URL", MD_URL], ["Meridian URL no port", host], ["agent name", MD_AGENT], ["meridian", "meridian"], ["agent URL no port", host + "/api/agents/" + MD_AGENT]]) {
-    add("aud = " + an, { body: { aud } });
-    add("aud = " + an + " + kid", { head: { kid: KID }, body: { aud } });
-  }
-  add("scope activity.start", { body: { scope: "activity.start" } });
-  add("scope + aud agent URL", { body: { scope: "activity.start", aud: AGENT_URL } });
-  add("header: System scheme", { scheme: "System" });
-  add("header: no scheme", { scheme: "" });
-  add("header: x-meridian-system", { header: "x-meridian-system" });
+  const C = [], add = (n, o) => C.push(Object.assign({ n }, o));
+  for (const st of STYLES) add(`client id ${CLIENT_ID}, aud = ${st.aud || "(none)"}`, { body: { aud: st.aud } });
+  add("aud = Meridian URL, read-only scope", { body: { aud: MD_URL, scope: "activity.read" } });
+  add("aud = Meridian URL, kid header", { head: { kid: KID }, body: { aud: MD_URL } });
+  add("iss = key id (old way)", { body: { iss: KID, sub: KID, aud: MD_URL } });
   return C;
 }
 async function labRun(email) {
@@ -169,7 +155,7 @@ async function labRun(email) {
     } catch (e) { out.push({ n: c.n, status: 0, ok: false, msg: e && e.name === "TimeoutError" ? "timed out" : String(e && e.message || e).slice(0, 120) }); }
   };
   for (let i = 0; i < cases.length; i += 6) await Promise.all(cases.slice(i, i + 6).map(one));
-  return { url: AGENT_URL, keyId: KID, keyFingerprint: privKey() ? thumbprint().slice(0, 12) : "", thumbMatchesKeyId: !!KID && thumbprint().startsWith(KID), results: cases.map(c => out.find(o => o.n === c.n)) };
+  return { url: AGENT_URL, clientId: CLIENT_ID, keyId: KID, keyFingerprint: privKey() ? thumbprint().slice(0, 12) : "", thumbMatchesKeyId: !!KID && thumbprint().startsWith(KID), results: cases.map(c => out.find(o => o.n === c.n)) };
 }
 
 module.exports = async function handler(req, res) {
