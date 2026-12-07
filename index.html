@@ -1420,7 +1420,7 @@ function enrich(r,key){
   const e=Object.assign({},r); e._key=key;
   e.status = STATUSES.includes(e.status)? e.status : normStatus(e.status);
   // CX (BPO) counts as Billable (AIONOS CX is billed to IndiGo); the _cx tag keeps it out of IT pools
-  e._cx=isCX(e); if(e._cx){ e.status="Billable"; if(!partnerOf(e)&&(!String(e.customer||"").trim()||e.customer==="-")) e.customer="IndiGo"; }
+  e._cx=isCX(e); if(e._cx){ e.status="Billable"; if(!partnerOf(e)&&(!String(e.customer||"").trim()||e.customer==="-")){ e.customer="IndiGo"; e._autoCust=true; } }
   e.exp = e.exp===""||e.exp==null? null : Number(e.exp);
   e.alloc = e.allocation===""||e.allocation==null? null : Number(e.allocation);
   const sk = [e.primarySkill, ...splitSkills(e.skills)].filter(Boolean);
@@ -2584,8 +2584,8 @@ function igStream(r){
   return (IG_STREAMS.find(x=>x.k===r.stream)||{}).k||pick(r.stream)||pick(r.role)||pick(r.project)||"";
 }
 const igGroup=k=>(IG_STREAMS.find(x=>x.k===k)||{}).grp||"";
-function igPeople(){ return S.emps.filter(e=>{ if(e._cx) return false; // CX billed to IndiGo is counted under CX, not the IndiGo IT streams
-    const on=pfOf(e)==="IndiGo"||/indigo|interglobe/i.test(`${e.customer||""} ${e.project||""}`); if(on&&e._igStream===undefined) e._igStream=igStream({stream:e.subcategory,role:e.designation,project:`${e.project||""} ${e.department||""}`}); return on; }); }
+function igPeople(){ return S.emps.filter(e=>{ // same as before the CX change: the auto-filled "IndiGo" customer on CX doesn't pull anyone in
+    const on=pfOf(e)==="IndiGo"||/indigo|interglobe/i.test(`${e._autoCust?"":e.customer||""} ${e.project||""}`); if(on&&e._igStream===undefined) e._igStream=igStream({stream:e.subcategory,role:e.designation,project:`${e.project||""} ${e.department||""}`}); return on; }); }
 // Closed positions: Joined once the joining date has passed, otherwise Offered (yet to join); worked out each day
 function dmStage(r){ if(r.status!=="Closed") return ""; if(r.stage==="Joined") return "Joined";
   if(r.joinDate) return r.joinDate<=rcToday()?"Joined":"Offered"; if(r.stage==="Offered"||r.joinPending) return "Offered"; return ""; }
