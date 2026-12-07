@@ -4107,7 +4107,9 @@ function renderAiPanel(){
   box.replaceChildren(el("div",{class:"panel",style:"margin-top:16px"},
     el("div",{class:"ld-bar"},el("h3",{style:"margin:0"},"Ask AI (Meridian RMG Agent)"),el("div",{class:"grow"}),
       el("span",{class:"md-pill "+(st?(st.ok?"ok":"bad"):"wait")},st?st.msg:"Not checked yet"),
-      el("button",{class:"btn sm",onclick:async()=>{ await mdCheck(); renderAiPanel(); }},"Check connection")),
+      el("button",{class:"btn sm",onclick:async()=>{ await mdCheck(); renderAiPanel(); }},"Check connection"),
+      el("button",{class:"btn sm primary",onclick:async ev=>{ ev.target.disabled=true; ev.target.textContent="Testing… (up to a minute)"; await mdLab(); renderAiPanel(); }},"Test Meridian")),
+    S.mdLab?mdLabView(S.mdLab):null,
     el("p",{class:"hint"},"Visible to RMG admins only. Every Ask AI question goes to the RMG Agent on Meridian with the app guide, the live figures and details for that question. If Meridian can't answer, the app's built-in answers are shown. Fix a refused key by putting a fresh one from the agent's Invoke page in MERIDIAN_KEY in Vercel."),
     el("h4",{style:"margin:14px 0 6px"},`Feedback from users (${fmt(items.length)}, ${fmt(bad)} marked wrong)`),
     items.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["When","Who","Question","Answer","Verdict","Answered by"].map(h=>el("th",{class:"nosort"},h)))),
@@ -5315,6 +5317,22 @@ async function mdCheck(){
     else S.md.state={ok:false,msg:j.message||(j.error==="meridian_key"?"Meridian refused the key":"Meridian isn't answering")};
   }catch(e){ S.md.state={ok:false,msg:e&&e.message||"Couldn't reach the site"}; }
   mdPill();
+}
+// Admin-only: the server tries many token layouts against Meridian and reports each answer
+async function mdLab(){
+  try{ const {data:{session}}=await sb.auth.getSession(); if(!session) throw {message:"Sign in first."};
+    const r=await fetch("/api/meridian?lab=1",{headers:{authorization:"Bearer "+session.access_token}}); const j=await r.json().catch(()=>({}));
+    S.mdLab=r.ok?j:{error:j.message||("The test failed ("+r.status+").")}; }
+  catch(e){ S.mdLab={error:e&&e.message||"Couldn't reach the site."}; }
+}
+function mdLabView(L){
+  if(L.error) return el("p",{class:"hint",style:"color:var(--bad)"},L.error);
+  const R=(L.results||[]).filter(Boolean), win=R.filter(x=>x.ok);
+  return el("div",{style:"margin-top:12px"},
+    el("p",{class:"hint",style:win.length?"color:var(--good);font-weight:700":""},win.length?`Meridian accepted: ${win.map(x=>x.n).join(", ")}. Send this screenshot to Claude.`:`Meridian refused all ${R.length} layouts. Send a screenshot of this table to Claude.`),
+    el("p",{class:"hint"},`Key ID ${L.keyId||"(not set)"}${L.thumbMatchesKeyId?" (matches the private key)":" (does NOT match the private key)"} · ${L.url}`),
+    el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["Layout","Answer","Meridian said"].map(h=>el("th",{class:"nosort"},h)))),
+      el("tbody",null,...R.map(x=>el("tr",null,el("td",null,el("b",null,x.n)),el("td",{style:x.ok?"color:var(--good);font-weight:700":""},x.status||"—"),el("td",{style:"white-space:normal"},[x.msg,x.www].filter(Boolean).join(" ")||"—")))))));
 }
 function mdPill(){
   const pill=$("#md-pill"); if(!pill) return; const st=S.md.state;

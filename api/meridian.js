@@ -119,6 +119,57 @@ async function latestTurn(conv) {
   return { status: t.status || "pending", reply: t.reply || "" };
 }
 
+/* ---------- Lab: try many token layouts against Meridian and report each answer (RMG admins only) ---------- */
+const LAB_ADMINS = ["kunal.thakur@aionos.ai", "rajveer.singh1@aionos.ai"];
+function labToken({ head = {}, body = {}, enc = "jose" }) {
+  const now = Math.floor(Date.now() / 1000);
+  const h = Object.assign({ alg: "ES256", typ: "JWT" }, head); Object.keys(h).forEach(k => h[k] === null && delete h[k]);
+  const b = Object.assign({ iss: KID, sub: KID, iat: now, exp: now + 60 }, body); Object.keys(b).forEach(k => b[k] === null && delete b[k]);
+  if (b.exp === "long") b.exp = now + 300;
+  const data = b64(h) + "." + b64(b);
+  return data + "." + crypto.sign("sha256", Buffer.from(data), { key: privKey(), dsaEncoding: enc === "der" ? "der" : "ieee-p1363" }).toString("base64url");
+}
+function labCases(email) {
+  const host = MD_URL.replace(/:\d+$/, ""), C = [];
+  const add = (n, o) => C.push(Object.assign({ n }, o));
+  add("base (iss=sub=key id, 60 s)", {});
+  add("DER signature", { enc: "der" });
+  add("iss = full fingerprint", { body: { iss: thumbprint(), sub: thumbprint() } });
+  add("iss = system name", { body: { iss: "RMG WEB APP", sub: "RMG WEB APP" } });
+  add("kid header = key id", { head: { kid: KID } });
+  add("no typ header", { head: { typ: null } });
+  add("no sub", { body: { sub: null } });
+  add("sub = your email", { body: { sub: email } });
+  add("sub = system name", { body: { sub: "RMG WEB APP" } });
+  add("exp 5 min", { body: { exp: "long" } });
+  add("with jti", { body: { jti: crypto.randomUUID() } });
+  add("with nbf", { body: { nbf: Math.floor(Date.now() / 1000) - 5 } });
+  for (const [an, aud] of [["agent URL", AGENT_URL], ["conversations URL", AGENT_URL + "/conversations"], ["Meridian URL", MD_URL], ["Meridian URL no port", host], ["agent name", MD_AGENT], ["meridian", "meridian"], ["agent URL no port", host + "/api/agents/" + MD_AGENT]]) {
+    add("aud = " + an, { body: { aud } });
+    add("aud = " + an + " + kid", { head: { kid: KID }, body: { aud } });
+  }
+  add("scope activity.start", { body: { scope: "activity.start" } });
+  add("scope + aud agent URL", { body: { scope: "activity.start", aud: AGENT_URL } });
+  add("header: System scheme", { scheme: "System" });
+  add("header: no scheme", { scheme: "" });
+  add("header: x-meridian-system", { header: "x-meridian-system" });
+  return C;
+}
+async function labRun(email) {
+  const cases = labCases(email), out = [];
+  const one = async c => {
+    const t = labToken(c), headers = { "content-type": "application/json" };
+    if (c.header) { headers[c.header] = t; } else headers.authorization = (c.scheme === undefined ? "Bearer " : c.scheme ? c.scheme + " " : "") + t;
+    try {
+      const r = await fetch(`${AGENT_URL}/conversations`, { method: "POST", headers, body: JSON.stringify({ customer_id: email }), signal: AbortSignal.timeout(12e3) });
+      const txt = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 180);
+      out.push({ n: c.n, status: r.status, ok: r.status !== 401 && r.status !== 403, msg: txt, www: (r.headers.get("www-authenticate") || "").slice(0, 160) });
+    } catch (e) { out.push({ n: c.n, status: 0, ok: false, msg: e && e.name === "TimeoutError" ? "timed out" : String(e && e.message || e).slice(0, 120) }); }
+  };
+  for (let i = 0; i < cases.length; i += 6) await Promise.all(cases.slice(i, i + 6).map(one));
+  return { url: AGENT_URL, keyId: KID, thumbMatchesKeyId: !!KID && thumbprint().startsWith(KID), results: cases.map(c => out.find(o => o.n === c.n)) };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("cache-control", "no-store");
   if (!signing() && process.env.MERIDIAN_PRIVATE_KEY) return fail(res, 503, "meridian_off", "MERIDIAN_PRIVATE_KEY in Vercel isn't a valid private key. Paste the whole .pem file, including the BEGIN and END lines.");
@@ -129,6 +180,11 @@ module.exports = async function handler(req, res) {
 
   const idOk = v => typeof v === "string" && /^[\w-]{1,100}$/.test(v);
   try {
+    if (req.method === "GET" && String(req.query.lab || "") === "1") {
+      if (!LAB_ADMINS.includes(String(user.email || "").toLowerCase())) return fail(res, 403, "auth", "Only RMG admins can run the Meridian test.");
+      if (!signing()) return fail(res, 503, "meridian_off", "Add MERIDIAN_PRIVATE_KEY and MERIDIAN_KEY_ID in Vercel first.");
+      return res.status(200).json(await labRun(user.email));
+    }
     if (req.method === "GET" && String(req.query.ping || "") === "1") {
       await startConversation(user.email);
       const info = { ok: true, agent: MD_AGENT };
