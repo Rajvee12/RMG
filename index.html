@@ -114,6 +114,16 @@ textarea.inp{resize:vertical;min-height:70px}
 .kpi{padding:16px 18px;border-right:1px solid var(--line);cursor:default}
 .kpi:last-child{border-right:0}
 .kpi.click{cursor:pointer}
+.news-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.news-grid{grid-template-columns:1fr}}
+.news-col{background:var(--surface-2);border-radius:10px;padding:12px 16px}
+.news-col h4{margin:4px 0 8px;font-size:15px}
+.news-it{display:flex;gap:10px;font-size:17px;line-height:1.45;margin:8px 0}
+.news-ic{flex:0 0 auto}
+.news-act{font-size:16px;margin:14px 0 0}
+.news-msg{margin-top:12px}
+.news-msg summary{cursor:pointer;color:var(--accent)}
+.news-msg pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:var(--surface-2);padding:12px;border-radius:8px}
 .wx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
 .wx-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface)}
 .wx-card.click{cursor:pointer}
@@ -1884,7 +1894,8 @@ function leaderData(){
   const acc=new Map(); const bump=(e,k)=>{ const a=pfOf(e)||"AIONOS"; if(!acc.has(a)) acc.set(a,{bench:0,over30:0,roll:0}); acc.get(a)[k]++; };
   bench.forEach(e=>{ bump(e,"bench"); if(e._benchDays!=null&&e._benchDays>30) bump(e,"over30"); }); roll.forEach(e=>bump(e,"roll"));
   const tot=(m,ks)=>Object.fromEntries(ks.map(k=>[k,[...m.values()].reduce((t,x)=>t+(x[k]||0),0)]));
-  return {tiles, weather:teamWeather(),
+  const weather=teamWeather();
+  return {tiles, weather, news:leaderNews(tiles,weather),
     company:[...co.entries()].sort((a,b)=>b[1].n-a[1].n),
     pf:[...pfs.entries()].sort((a,b)=>b[1].open-a[1].open||b[1].tent-a[1].tent||(b[1].join+b[1].off)-(a[1].join+a[1].off)), pfTot:tot(pfs,["open","hold","tent","join","off"]),
     acc:[...acc.entries()].sort((a,b)=>b[1].bench-a[1].bench||b[1].roll-a[1].roll), accTot:tot(acc,["bench","over30","roll"])};
@@ -1916,6 +1927,49 @@ function weatherPanel(W){
       el("div",{class:"wx-ic"},x.icon),el("div",{class:"wx-k"},x.k),el("div",{class:"wx-l"},`${x.label} · ${x.score}`),
       el("div",{class:"wx-s"},`${fmt(x.n)} people · ${x.bp}% billable · ${x.bn}% bench`),el("div",{class:"wx-why"},x.why)))));
 }
+// Good news / bad news in plain words, plus the short Monday message (counts only)
+function leaderNews(tiles,weather){
+  const T=Object.fromEntries(tiles.map(t=>[t[1],t[0]])), tot=T["Total employees"]||0, bill=T["Billable"]||0, bench=T["On bench"]||0;
+  const L=S.emps, ym=rcToday().slice(0,7), pc=(a,b)=>b?Math.round(a/b*100):0, pos=a=>a.reduce((t,r)=>t+(Number(r.positions)||1),0);
+  const days=S.wfHist&&S.wfHist.days||{}, wkKey=Object.keys(days).filter(k=>k<=isoLocal(new Date(Date.now()-7*864e5))).sort().pop(), wk=wkKey?days[wkKey]:null;
+  const sane=(a,b)=>Math.abs(a-b)<=Math.max(20,tot*0.1); // ignore jumps from a re-upload
+  const N=typeof homeNumbers==="function"?homeNumbers():{nb:0,bu:0}, D=dmRows();
+  const filled=pos(D.filter(r=>r.status==="Closed"&&(r.closed||"").startsWith(ym))), oldOpen=pos(D.filter(r=>r.status==="Open"&&r.daysOpen!=null&&r.daysOpen>45));
+  const long=L.filter(e=>e.status==="Bench"&&e._benchDays!=null&&e._benchDays>30).length;
+  const rollNoPlan=L.filter(e=>e._deploy==="rolling"&&!(S.plans||{})[String(e.id)]).length;
+  const sunny=(weather||[]).filter(w=>w.score>=80).map(w=>w.k), worst=(weather||[])[0];
+  const good=[], bad=[];
+  if(wk&&bill>wk.bill&&sane(bill,wk.bill)) good.push(`${fmt(bill-wk.bill)} more people are billable than last week.`);
+  if(wk&&bench<wk.bench&&sane(bench,wk.bench)) good.push(`${fmt(wk.bench-bench)} fewer people on bench than last week.`);
+  if(N.bu) good.push(`${fmt(N.bu)} position${N.bu===1?" was":"s were"} filled from our own bench this month, so no hiring cost.`);
+  if(N.nb) good.push(`${fmt(N.nb)} new billable ${N.nb===1?"person":"people"} joined this month.`);
+  if(filled) good.push(`${fmt(filled)} position${filled===1?"":"s"} filled this month.`);
+  if(sunny.length) good.push(`${sunny.slice(0,3).join(", ")} ${sunny.length===1?"is":"are"} in great shape.`);
+  if(pc(bill,tot)>=70) good.push(`${pc(bill,tot)}% of our people are billable.`);
+  const acts=[];
+  if(long){ bad.push(`${fmt(long)} people have been on bench for more than a month.`); acts.push("Move long-bench people into open positions first."); }
+  if(wk&&bench>wk.bench&&sane(bench,wk.bench)){ bad.push(`Bench went up by ${fmt(bench-wk.bench)} this week.`); acts.push("Check why bench went up and who can be placed."); }
+  if(rollNoPlan){ bad.push(`${fmt(rollNoPlan)} people finish their project within 30 days and have no next role yet.`); acts.push("Plan next roles for people finishing their project soon."); }
+  if(oldOpen){ bad.push(`${fmt(oldOpen)} position${oldOpen===1?" has":"s have"} been open for more than 45 days.`); acts.push("Push the positions open for 45+ days, or close them."); }
+  if(worst&&worst.score<50){ bad.push(`${worst.k} needs attention (${worst.why.replace(/^Watch: /,"")}).`); acts.push(`Review ${worst.k} with its owner.`); }
+  if(pc(bill,tot)<60&&tot) bad.push(`Only ${pc(bill,tot)}% of our people are billable.`);
+  const G=good.slice(0,3), B=bad.slice(0,3);
+  const msg=["Good morning. RMG this week:",`👥 ${fmt(tot)} people, ${fmt(bill)} billable (${pc(bill,tot)}%), ${fmt(bench)} on bench.`,
+    ...G.map(x=>"✅ "+x),...B.map(x=>"⚠️ "+x),acts[0]?"👉 This week: "+acts[0]:"👉 No action needed this week."].join("\n");
+  return {good:G,bad:B,action:acts[0]||"",msg};
+}
+function newsPanel(n){
+  if(!n||!(n.good.length||n.bad.length)) return null;
+  const col=(title,items,c,ic,empty)=>el("div",{class:"news-col",style:`border-top:4px solid ${c}`},el("h4",null,title),
+    ...(items.length?items.map(t=>el("div",{class:"news-it"},el("span",{class:"news-ic"},ic),el("span",null,t))):[el("p",{class:"hint"},empty)]));
+  const live=!S.shared;
+  return el("div",{class:"panel news",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"This week"),
+    el("div",{class:"news-grid"},col("Good news",n.good,"var(--good)","✅","Nothing new to report."),col("Needs attention",n.bad,"var(--bad)","⚠️","Nothing worrying this week.")),
+    n.action?el("p",{class:"news-act"},"👉 ",el("b",null,"This week: "),n.action):null,
+    live?el("details",{class:"news-msg"},el("summary",null,"Monday message (copy to WhatsApp or email)"),el("pre",null,n.msg),
+      el("button",{class:"btn",onclick:async()=>{ try{ await navigator.clipboard.writeText(n.msg); toast("Copied. Paste it into WhatsApp or an email."); }catch(_){ toast("Couldn't copy here. Select the text and copy it."); } }},"Copy message"),
+      el("p",{class:"hint",style:"margin:8px 0 0"},"The same message is at the top of the Monday leadership email.")):null);
+}
 // Draws the Leadership view from those totals (signed in, or opened by share link)
 function leaderView(d){
   const CATS=[["bill","Billable"],["corp","Corporate"],["bench","Bench"],["other","Other"]], dash=v=>v?fmt(v):"—";
@@ -1924,7 +1978,7 @@ function leaderView(d){
   const kp=el("div",{class:"kpis",style:`grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr));margin-bottom:18px`});
   const LA={"Total employees":()=>openList("All employees",S.emps),"Billable":openBillSplit,"Corporate (non-billable)":()=>openList("Corporate (non-billable)",S.emps.filter(e=>e.status==="Non-billable"||e.status==="Internal")),"On bench":()=>openList("On bench",S.emps.filter(e=>e.status==="Bench")),"Open positions":()=>openList("Open positions",dmRows().filter(r=>r.status==="Open"))};
   d.tiles.forEach(([v,l,sb])=>kp.append(kpiEl(fmt(v),l,sb,LA[l])));
-  parts.push(kp, weatherPanel(d.weather));
+  parts.push(newsPanel(d.news), kp, weatherPanel(d.weather));
   parts.push(el("div",{class:"panel",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"Employees by company"),
     el("p",{class:"hint"},"Billable includes partially billable. Corporate is non-billable and internal staff. Other is shadow resources and people with no billing status yet."),
     el("div",{class:"twrap"},el("table",{class:"t ld-tbl"},
@@ -2058,6 +2112,12 @@ function ldEmailHTML(){
   // email
   let h=`<div style="background:#EEF1F7;padding:24px 0;margin:0"><table role="presentation" cellpadding="0" cellspacing="0" width="640" align="center" style="border-collapse:collapse;width:640px;max-width:100%;margin:0 auto;background:#FFFFFF">`;
   h+=`<tr><td style="background:${INK};padding:24px 32px;${F}"><div style="font-size:11.5px;letter-spacing:1.6px;color:#AEB8E6;font-weight:700">AIONOS · RESOURCE MANAGEMENT GROUP</div><div style="font-size:24px;font-weight:700;color:#FFFFFF;margin-top:6px">Leadership summary</div><div style="font-size:13px;color:#C9D0EE;margin-top:3px">${esc(day)}</div></td></tr>`;
+  // 0. good news / needs attention, in plain words
+  if(d.news&&(d.news.good.length||d.news.bad.length)){ const li=(a,ic)=>a.map(t=>`<div style="margin:6px 0;font-size:15px;line-height:1.45">${ic} ${esc(t)}</div>`).join("");
+    h+=`<tr><td style="padding:22px 32px 0;${F}color:${INK}"><div style="font-size:16px;margin-bottom:6px">Good morning. Here is RMG this week.</div>`+
+      (d.news.good.length?`<div style="font-size:13px;font-weight:700;color:${GREEN};margin-top:12px;letter-spacing:.5px">GOOD NEWS</div>${li(d.news.good,"✅")}`:"")+
+      (d.news.bad.length?`<div style="font-size:13px;font-weight:700;color:${RED};margin-top:12px;letter-spacing:.5px">NEEDS ATTENTION</div>${li(d.news.bad,"⚠️")}`:"")+
+      (d.news.action?`<div style="margin-top:12px;padding:10px 14px;background:${SOFT};border-radius:8px;font-size:15px">👉 <b>This week:</b> ${esc(d.news.action)}</div>`:"")+`</td></tr>`; }
   // 1. this week at a glance
   h+=`<tr><td style="padding:18px 26px 0"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:${SOFT};border-radius:8px"><tr>${big(joinW,`joined this week<br><span style="font-size:12px">${fmt(joinM)} in ${esc(month)}</span>`,GREEN)}${big(openPos,`open positions<br><span style="font-size:12px">${fmt(d.pfTot.hold||0)} on hold</span>`,BLUE)}${big(bench,`on bench<br><span style="font-size:12px">${fmt(d.accTot.over30||0)} over 30 days</span>`,AMBER)}</tr></table></td></tr>`;
   if(urgent) h+=`<tr><td style="padding:12px 32px 0;${F}font-size:14px;color:${INK}"><span style="color:${RED};font-weight:700">● ${fmt(urgent)} urgent item${urgent===1?"":"s"}</span> to act on. See “Needs attention” below.</td></tr>`;
