@@ -114,6 +114,8 @@ textarea.inp{resize:vertical;min-height:70px}
 .kpi{padding:16px 18px;border-right:1px solid var(--line);cursor:default}
 .kpi:last-child{border-right:0}
 .kpi.click{cursor:pointer}
+.nd-st{font-size:12px;margin-top:3px}
+.nd-warn{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--bad) 10%,transparent);font-size:13px}
 .news-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:760px){.news-grid{grid-template-columns:1fr}}
 .news-col{background:var(--surface-2);border-radius:10px;padding:12px 16px}
@@ -3949,7 +3951,7 @@ const NUDGE_LINES=[
   "The month isn't over until the last joining date is."];
 const nudgeLine=()=>{ const d=new Date(), n=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5); return NUDGE_LINES[n%NUDGE_LINES.length]; };
 const nudgeKey=(team,name)=>team+"|"+name;
-const nudgeCfg=()=>Object.assign({on:false,days:[1,4],cc:[],people:{}},S.nudge||{});
+const nudgeCfg=()=>Object.assign({on:false,days:[1,4],cc:[],bcc:[],people:{},lastResults:{}},S.nudge||{});
 const nudgeDefTarget=team=>team==="ig"?3:3;
 function nudgeWorkdaysLeft(today){
   const d=new Date(today+"T00:00:00Z"), m=d.getUTCMonth(); let n=0;
@@ -4077,11 +4079,13 @@ function nudgeView(team){
   const onI=el("input",{type:"checkbox",checked:!!cfg.on,disabled:!can});
   const dayBoxes=DAYS.map(([v,l])=>{ const c=el("input",{type:"checkbox",value:v,checked:(cfg.days||[]).map(String).includes(v),disabled:!can}); return el("label",{class:"nd-day"},c,l); });
   const ccI=el("input",{class:"inp",type:"text",placeholder:"optional, e.g. you@aionos.ai",value:(cfg.cc||[]).join(", "),style:"flex:1;min-width:200px",disabled:!can});
-  const saveTop=async()=>{ const cc=ccI.value.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const bccI=el("input",{class:"inp",type:"text",placeholder:"optional, gets a hidden copy of every nudge",value:(cfg.bcc||[]).join(", "),style:"flex:1;min-width:200px",disabled:!can});
+  const saveTop=async()=>{ const cc=ccI.value.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean), bcc=bccI.value.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
     if(cc.some(x=>!/^[^@\s]+@aionos\.ai$/.test(x))){ toast("Cc must be @aionos.ai addresses."); return; }
+    if(bcc.some(x=>!/^[^@\s]+@aionos\.ai$/.test(x))){ toast("Bcc must be @aionos.ai addresses."); return; }
     const days=dayBoxes.map(l=>l.firstChild).filter(c=>c.checked).map(c=>Number(c.value));
     if(onI.checked&&!days.length){ toast("Pick at least one day."); return; }
-    await nudgeSave({on:onI.checked,days,cc}); };
+    await nudgeSave({on:onI.checked,days,cc,bcc}); };
   const sel={key:S.rc.ndPrev||""};
   const preview=el("div",{class:"nd-prev"});
   const showPrev=k=>{ sel.key=k; S.rc.ndPrev=k; const [t,...n]=k.split("|"); const D=nudgeData(t,n.join("|"));
@@ -4097,9 +4101,12 @@ function nudgeView(team){
       if(await nudgeSave({people},true)){ toast(`Saved for ${p.name}.`); showPrev(k); } };
     [em,tg,on].forEach(x=>x.addEventListener("change",save));
     const pct=D.target?Math.min(100,Math.round(D.done/D.target*100)):0;
+    const R=(cfg.lastResults||{})[k], when=R&&R.at?new Date(R.at).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+    const st=!P.email?{ok:false,t:"Not getting nudges: no email added"}:P.on===false?{ok:false,t:"Switched off"}:R?{ok:R.ok,t:R.ok?`Sent ${when}`:`Not sent ${when}: ${R.why}`}:{ok:null,t:"Not sent yet"};
     return el("div",{class:"nd-row","data-k":k,onclick:e=>{ if(e.target.closest("input,button")) return; showPrev(k); }},
       el("div",{class:"nd-who"},el("div",{class:"rcp-av",style:`background:${rcpCol(p.name)}`},rcpIni(p.name)),el("div",{style:"min-width:0"},el("b",null,p.name),
-        el("div",{class:"nd-bar",title:`${D.done} of ${D.target} ${D.unit} this month`},el("i",{style:`width:${pct}%`})),el("span",{class:"hint",style:"margin:0"},`${D.done}/${D.target} ${D.unit} in ${new Date().toLocaleDateString("en-GB",{month:"short"})}`))),
+        el("div",{class:"nd-bar",title:`${D.done} of ${D.target} ${D.unit} this month`},el("i",{style:`width:${pct}%`})),el("span",{class:"hint",style:"margin:0"},`${D.done}/${D.target} ${D.unit} in ${new Date().toLocaleDateString("en-GB",{month:"short"})}`),
+        el("div",{class:"nd-st",style:`color:${st.ok===true?"var(--good)":st.ok===false?"var(--bad)":"var(--muted)"}`},(st.ok===true?"✓ ":st.ok===false?"✗ ":"")+st.t))),
       el("label",{class:"nd-f"},el("span",null,"Email"),em),
       el("label",{class:"nd-f"},el("span",null,"Target"),tg),
       el("label",{class:"nd-on",title:"Send to this recruiter"},on,el("span",null,"On")),
@@ -4115,8 +4122,11 @@ function nudgeView(team){
         el("label",{class:"nd-big"},onI,el("span",null,el("b",null,"Send automatically")," at about 9:30 am IST on")),
         el("div",{class:"nd-days"},...dayBoxes),
         el("label",{style:"display:flex;gap:8px;align-items:center;flex:1;min-width:240px"},el("b",null,"Cc"),ccI),
+        el("label",{style:"display:flex;gap:8px;align-items:center;flex:1;min-width:240px"},el("b",null,"Bcc"),bccI),
         can?el("button",{class:"btn",onclick:saveTop},"Save"):null,
-        can?el("button",{class:"btn primary",onclick:()=>{ if(!onCount){ toast("Add an email for at least one recruiter first."); return; } if(confirm(`Send today's nudge now to ${onCount} recruiter${onCount===1?"":"s"} in ${team==="ig"?"IndiGo":"AIONOS"} TA?`)) nudgeCall("now=1&team="+team,j=>`Nudges sent to ${j.sent||0} recruiter${j.sent===1?"":"s"}${j.skipped&&j.skipped.length?`; skipped ${j.skipped.length}`:""}.`); }},`Send now (${onCount})`):null),
+        can?el("button",{class:"btn primary",onclick:()=>{ if(!onCount){ toast("Add an email for at least one recruiter first."); return; } if(confirm(`Send today's nudge now to ${onCount} recruiter${onCount===1?"":"s"} in ${team==="ig"?"IndiGo":"AIONOS"} TA?`)) nudgeCall("now=1&team="+team,j=>{ if(j.skipped&&j.skipped.length) setTimeout(()=>alert(`Sent to ${j.sent||0}. Not sent to ${j.skipped.length}:\n\n${j.skipped.join("\n")}`),300); return `Nudges sent to ${j.sent||0} recruiter${j.sent===1?"":"s"}${j.skipped&&j.skipped.length?`; ${j.skipped.length} not sent (see the list)`:""}.`; }); }},`Send now (${onCount})`):null),
+      cfg.lastRun&&cfg.lastRun.skipped&&!cfg.lastRun.sent?el("p",{class:"nd-warn"},`⚠️ The last automatic send (${new Date(cfg.lastRun.at).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}) didn't go out: ${cfg.lastRun.skipped}`):null,
+      (n=>n?el("p",{class:"nd-warn"},`⚠️ ${n} recruiter${n===1?" has":"s have"} no email, so they get nothing. Add their emails below.`):null)(people.filter(p=>!(cfg.people[nudgeKey(p.team,p.name)]||{}).email).length),
       el("p",{class:"hint",style:"margin:10px 0 0"},"Mail goes through the same Outlook flow as the reports. Only @aionos.ai addresses get it unless the domain is added to NUDGE_EXTRA_DOMAINS in Vercel (e.g. for IndiGo addresses).")),
     el("div",{class:"nd-grid"},el("div",{class:"panel nd-list"},people.length?rows:el("p",{class:"hint"},"No recruiters in this tracker yet.")),el("div",{class:"panel"},preview)));
   if(people.length) setTimeout(()=>showPrev(people.some(p=>nudgeKey(p.team,p.name)===sel.key)?sel.key:firstK),0);
