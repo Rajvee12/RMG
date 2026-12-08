@@ -51,11 +51,11 @@ async function signedInUser(req) {
   const u = await r.json();
   return (u.email || "").toLowerCase().endsWith("@" + DOMAIN) ? u : null;
 }
-async function sendOne(to, cc, subject, html, who) {
+async function sendOne(to, cc, subject, html, who, bcc = "") {
   const r = await fetch(FLOW, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, cc, subject, html, sentBy: who }),
+    body: JSON.stringify({ to, cc, bcc, subject, html, sentBy: who }),
   });
   if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error(`The Power Automate mail flow answered ${r.status}${t ? ": " + t.slice(0, 160) : ""}`); }
 }
@@ -91,28 +91,32 @@ module.exports = async function handler(req, res) {
     }
 
     if (!now) {
-      if (!cfg.on) return res.status(200).json({ skipped: "Automatic nudges are off." });
+      const skipRun = async why => { await mergeDoc("app/nudges", { lastRun: { at: new Date().toISOString(), skipped: why } }).catch(() => {}); return res.status(200).json({ skipped: why }); };
+      if (!cfg.on) return skipRun("Automatic nudges are off.");
       const day = istNow().getUTCDay();
       if (!(cfg.days || []).map(Number).includes(day)) return res.status(200).json({ skipped: "Not a nudge day." });
       if (cfg.lastAuto && istDate(new Date(cfg.lastAuto)) === istDate()) return res.status(200).json({ skipped: "Already sent today." });
-      if (age > STALE_DAYS) return res.status(200).json({ skipped: `Saved nudges are ${Math.round(age)} days old; not sending stale numbers.` });
+      if (age > STALE_DAYS) return skipRun(`Nobody opened the Recruiters tab for ${Math.round(age)} days, so the numbers were too old to send. Open the site once and it refreshes them.`);
     }
 
     const team = String(req.query.team || "");
     const cc = (cfg.cc || []).map(x => String(x).trim().toLowerCase()).filter(okAionos).join(";");
+    const bcc = (cfg.bcc || []).map(x => String(x).trim().toLowerCase()).filter(okAionos).join(";");
+    const results = {}, at = new Date().toISOString(), mark = (key, ok, why) => { results[key] = { at, ok, why: why || "" }; };
     const people = cfg.people || {};
     let sent = 0; const skipped = [];
     for (const [key, p] of Object.entries(people)) {
       if (now && team && !key.startsWith(team + "|")) continue;
-      if (!p || p.on === false || !p.email) continue;
       const name = key.split("|").slice(1).join("|");
-      if (!okMail(p.email)) { skipped.push(`${name}: ${p.email} is outside the allowed domains`); continue; }
+      if (!p || p.on === false) { mark(key, false, "Switched off"); continue; }
+      if (!p.email) { mark(key, false, "No email added"); skipped.push(`${name}: no email added`); continue; }
+      if (!okMail(p.email)) { const why = `${p.email} is outside the allowed domains (add it to NUDGE_EXTRA_DOMAINS in Vercel)`; mark(key, false, why); skipped.push(`${name}: ${why}`); continue; }
       const it = saved.items[key];
-      if (!it) { skipped.push(`${name}: not in the latest tracker`); continue; }
-      try { await sendOne(String(p.email).toLowerCase(), cc, it.subject, it.html, who); sent++; }
-      catch (e) { skipped.push(`${name}: ${e.message}`); }
+      if (!it) { mark(key, false, "Not in the latest tracker"); skipped.push(`${name}: not in the latest tracker`); continue; }
+      try { await sendOne(String(p.email).toLowerCase(), cc, it.subject, it.html, who, bcc); sent++; mark(key, true, "Sent to " + String(p.email).toLowerCase()); }
+      catch (e) { mark(key, false, e.message); skipped.push(`${name}: ${e.message}`); }
     }
-    const stamp = { lastSent: new Date().toISOString(), lastCount: sent };
+    const stamp = { lastSent: new Date().toISOString(), lastCount: sent, lastRun: { at, sent, skipped: skipped.length ? `${skipped.length} not sent` : "" }, lastResults: Object.assign({}, cfg.lastResults || {}, results) };
     if (!now) stamp.lastAuto = new Date().toISOString();
     await mergeDoc("app/nudges", stamp);
     return res.status(200).json({ ok: true, sent, skipped, figuresAt: saved.at || null });
