@@ -114,6 +114,15 @@ textarea.inp{resize:vertical;min-height:70px}
 .kpi{padding:16px 18px;border-right:1px solid var(--line);cursor:default}
 .kpi:last-child{border-right:0}
 .kpi.click{cursor:pointer}
+.wx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.wx-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface)}
+.wx-card.click{cursor:pointer}
+.wx-card.click:hover{border-color:var(--accent)}
+.wx-ic{font-size:38px;line-height:1}
+.wx-k{font-weight:700;font-size:15px;margin-top:8px}
+.wx-l{font-size:13px;margin-top:2px}
+.wx-s{color:var(--muted);font-size:12px;margin-top:6px}
+.wx-why{font-size:12px;margin-top:4px}
 .kpi.click:hover{background:var(--surface-2)}
 .kpi .v{font-family:var(--display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .kpi .l{font-size:12.5px;color:var(--muted);margin-top:4px}
@@ -1875,10 +1884,37 @@ function leaderData(){
   const acc=new Map(); const bump=(e,k)=>{ const a=pfOf(e)||"AIONOS"; if(!acc.has(a)) acc.set(a,{bench:0,over30:0,roll:0}); acc.get(a)[k]++; };
   bench.forEach(e=>{ bump(e,"bench"); if(e._benchDays!=null&&e._benchDays>30) bump(e,"over30"); }); roll.forEach(e=>bump(e,"roll"));
   const tot=(m,ks)=>Object.fromEntries(ks.map(k=>[k,[...m.values()].reduce((t,x)=>t+(x[k]||0),0)]));
-  return {tiles,
+  return {tiles, weather:teamWeather(),
     company:[...co.entries()].sort((a,b)=>b[1].n-a[1].n),
     pf:[...pfs.entries()].sort((a,b)=>b[1].open-a[1].open||b[1].tent-a[1].tent||(b[1].join+b[1].off)-(a[1].join+a[1].off)), pfTot:tot(pfs,["open","hold","tent","join","off"]),
     acc:[...acc.entries()].sort((a,b)=>b[1].bench-a[1].bench||b[1].roll-a[1].roll), accTot:tot(acc,["bench","over30","roll"])};
+}
+// Team Health Weather: one weather icon per team from billable %, bench, long bench, roll-offs and old open roles (counts only)
+const WX_GROUPS=e=>{ const p=partnerOf(e); if(p) return p; if(pfOf(e)==="IndiGo") return "IndiGo"; return "AIONOS "+(e._cx?"CX":aioUnit(e)||"other"); };
+const WX=[[80,"☀️","Sunny"],[65,"🌤️","Mostly sunny"],[50,"⛅","Cloudy"],[35,"🌧️","Rainy"],[-1,"⛈️","Stormy"]];
+function teamWeather(){
+  const g=new Map(), D=dmRows().filter(r=>r.status==="Open"&&r.type!=="Tentative");
+  S.emps.forEach(e=>{ const k=WX_GROUPS(e); if(!g.has(k)) g.set(k,[]); g.get(k).push(e); });
+  return [...g.entries()].filter(([k,L])=>L.length>=5&&k!=="AIONOS other").map(([k,L])=>{
+    const n=L.length, corp=L.filter(e=>e.status==="Non-billable"||e.status==="Internal").length, base=Math.max(1,n-corp);
+    const bill=L.filter(isBill).length, bench=L.filter(e=>e.status==="Bench").length, long=L.filter(e=>e.status==="Bench"&&e._benchDays!=null&&e._benchDays>30).length, roll=L.filter(e=>e._deploy==="rolling").length;
+    const pfName=k.startsWith("AIONOS")?"AIONOS":k, old=D.filter(r=>r.portfolio===pfName&&r.daysOpen!=null&&r.daysOpen>45).reduce((t,r)=>t+(Number(r.positions)||1),0);
+    const bp=Math.round(bill/base*100), bn=Math.round(bench/base*100), lg=Math.round(long/base*100), rl=Math.round(roll/base*100);
+    const pen=[["billable "+bp+"%",Math.max(0,80-bp)],["bench "+bn+"%",bn*2],[fmt(long)+" on bench 30+ days",lg],[fmt(roll)+" rolling off in 30 days",rl*0.5],[fmt(old)+" positions open 45+ days",Math.min(15,old)]];
+    const score=Math.max(0,Math.min(100,Math.round(100-pen.reduce((t,x)=>t+x[1],0)))), w=WX.find(x=>score>=x[0]);
+    const worst=pen.slice().sort((a,b)=>b[1]-a[1])[0];
+    return {k,n,bp,bn,score,icon:w[1],label:w[2],why:score>=80?"All good":"Watch: "+worst[0]};
+  }).sort((a,b)=>a.score-b.score);
+}
+function weatherPanel(W){
+  if(!W||!W.length) return null;
+  const live=!S.shared;
+  return el("div",{class:"panel wx",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"Team health weather"),
+    el("p",{class:"hint"},"☀️ Sunny is healthy, ⛈️ Stormy needs action. Based on billable %, bench, people waiting 30+ days on bench, roll-offs and positions open 45+ days. Worst first."+(live?" Click a team to see its people.":"")),
+    el("div",{class:"wx-grid"},...W.map(x=>el("div",{class:"wx-card"+(live?" click":""),role:live?"button":null,tabindex:live?"0":null,title:`Health score ${x.score}/100`,
+      onclick:live?()=>openList(x.k,S.emps.filter(e=>WX_GROUPS(e)===x.k)):null},
+      el("div",{class:"wx-ic"},x.icon),el("div",{class:"wx-k"},x.k),el("div",{class:"wx-l"},`${x.label} · ${x.score}`),
+      el("div",{class:"wx-s"},`${fmt(x.n)} people · ${x.bp}% billable · ${x.bn}% bench`),el("div",{class:"wx-why"},x.why)))));
 }
 // Draws the Leadership view from those totals (signed in, or opened by share link)
 function leaderView(d){
@@ -1888,7 +1924,7 @@ function leaderView(d){
   const kp=el("div",{class:"kpis",style:`grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr));margin-bottom:18px`});
   const LA={"Total employees":()=>openList("All employees",S.emps),"Billable":openBillSplit,"Corporate (non-billable)":()=>openList("Corporate (non-billable)",S.emps.filter(e=>e.status==="Non-billable"||e.status==="Internal")),"On bench":()=>openList("On bench",S.emps.filter(e=>e.status==="Bench")),"Open positions":()=>openList("Open positions",dmRows().filter(r=>r.status==="Open"))};
   d.tiles.forEach(([v,l,sb])=>kp.append(kpiEl(fmt(v),l,sb,LA[l])));
-  parts.push(kp);
+  parts.push(kp, weatherPanel(d.weather));
   parts.push(el("div",{class:"panel",style:"margin-bottom:18px"},el("h3",{style:"margin-top:0"},"Employees by company"),
     el("p",{class:"hint"},"Billable includes partially billable. Corporate is non-billable and internal staff. Other is shadow resources and people with no billing status yet."),
     el("div",{class:"twrap"},el("table",{class:"t ld-tbl"},
