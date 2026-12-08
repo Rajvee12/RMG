@@ -2603,14 +2603,18 @@ function dmRows(){
   const out=[];
   // 1. TA tracker roles (external hiring by recruiters)
   const C=rcCompute();
-  const ownPf=new Set(S.dmItems.map(it=>it.portfolio||pfOf({client:it.account})));
+  // A portfolio with its own demand sheet uses the sheet, not the TA tracker (no double counting).
+  // IndiGo is the exception: its open demand comes from the TA tracker, so it matches the TA report.
+  const TRACKER_PF=["IndiGo"], trackerHas=new Set(C?C.roles.map(r=>pfOf({client:r.account})).filter(p=>TRACKER_PF.includes(p)):[]);
+  const sheetOnly=it=>(it.origin||"Added on site")!=="Added on site";
+  const ownPf=new Set(S.dmItems.map(it=>it.portfolio||pfOf({client:it.account})).filter(p=>!trackerHas.has(p)));
   if(C){ const cByRole=new Map(); C.cands.forEach(c=>{ if(!cByRole.has(c.role)) cByRole.set(c.role,[]); cByRole.get(c.role).push(c); });
     C.roles.forEach(r=>{ if(ownPf.has(pfOf({client:r.account}))) return; const ov=S.dmOv[r.key]||{}; const cs=cByRole.get(r.key)||[]; const st=/hold/i.test(r.status)?"On hold":r.done?"Closed":"Open";
       const hit=cs.find(c=>/offer|join/i.test(c.stage)&&(c.empId||c.source)); const src=ov.source||(hit?(dmNormSrc(hit.source)||(hit.empId?"Bench":"")):"")||(st==="Closed"?"TA team":"");
       const filled=cs.filter(c=>/join|offer/i.test(c.stage)).map(c=>c.name);
       out.push({stage:cs.some(c=>/join/i.test(c.stage))?"Joined":cs.some(c=>/offer/i.test(c.stage))?"Offered":"",key:"ta:"+r.key,origin:"TA tracker",portfolio:pfOf({client:r.account}),account:r.account,role:r.title,location:r.location,positions:r.positions,type:"Confirmed",start:r.posted,target:r.targetDate||"",status:ov.status||st,closed:ov.closed||r.closed||"",source:src,vendor:ov.vendor||"",empId:ov.empId||(hit&&hit.empId)||"",filledBy:ov.filledBy||filled.join(", "),recruiter:r.recruiter,stream:ov.stream||"",hire:ov.hire||r.hire||""}); }); }
   // 2. Positions added on the site or uploaded from demand sheets
-  S.dmItems.forEach(it=>out.push(Object.assign({origin:it.origin||"Added on site"},it,{key:"dm:"+it.id,portfolio:it.portfolio||pfOf({client:it.account})})));
+  S.dmItems.forEach(it=>trackerHas.has(it.portfolio||pfOf({client:it.account}))&&sheetOnly(it)?null:out.push(Object.assign({origin:it.origin||"Added on site"},it,{key:"dm:"+it.id,portfolio:it.portfolio||pfOf({client:it.account})})));
   // 3. Bench closures recorded on the Bench utilisation tab
   buClosuresAll().filter(c=>c.via==="Closed on site").forEach(c=>{ if(out.some(r=>String(r.empId||"")===String(c.empId)&&r.empId)) return;
     const e=buEmpByKey(c.empId), acc=c.account?pfOf({client:c.account}):"";
