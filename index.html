@@ -1222,6 +1222,8 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
 <script>
 (function(){
 "use strict";
+// An optional section that isn't there (null/undefined/false) is skipped instead of showing as the word "null"
+["append","prepend","replaceChildren"].forEach(m=>{ const o=Element.prototype[m]; Element.prototype[m]=function(...a){ return o.apply(this,a.filter(x=>x!=null&&x!==false)); }; });
 /* ---------- Constants ---------- */
 const SHARDS = 32;
 const PAGE = 50;
