@@ -3192,10 +3192,15 @@ function srcChannel(v){ const t=String(v||"").trim().toLowerCase(); if(!t) retur
   const hit=SRC_CH.find(c=>c.toLowerCase()===t)||SRC_CH.find(c=>t.includes(c.toLowerCase().split(" ")[0]));
   return hit||(/linked/.test(t)?"LinkedIn":/refer/.test(t)?"Referral":/consult|agency|partner/.test(t)?"Vendor":/portal|post|indeed|monster|shine|foundit/.test(t)?"Job post":/internal|database|db/.test(t)?"Internal database":"Other"); }
 
+// Portfolio handovers between recruiters: all the portfolio's roles (open and closed) move to the new recruiter even if the tracker still has the old name
+const REC_HANDOVER=[{pf:"Perpetuuiti",from:/raghvi/i,to:"Davina"}];
+function rcHandover(r,names){ const pf=pfOf({client:r.account});
+  const h=REC_HANDOVER.find(x=>x.pf===pf&&x.from.test(r.recruiter||"")); if(!h) return r;
+  return Object.assign({},r,{recruiter:names.find(n=>n.toLowerCase().startsWith(h.to.toLowerCase()))||h.to}); }
 function rcCompute(){
   const ta=S.ta; if(!ta||!Array.isArray(ta.roles)) return null;
-  const today=rcToday(), byKey=new Map();
-  const roles=ta.roles.map(r=>{ const done=rcIsDone(r.status);
+  const today=rcToday(), byKey=new Map(), recNames=[...new Set(ta.roles.map(r=>r.recruiter).filter(Boolean))];
+  const roles=ta.roles.map(r0=>{ const r=rcHandover(r0,recNames), done=rcIsDone(r.status);
     const tat=r.posted? rcDays(r.posted, done&&r.closed? r.closed : today):null;
     const overTarget= !done && ((r.targetDate&&today>r.targetDate)||(r.targetDays&&tat!=null&&tat>r.targetDays));
     const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account})}); byKey.set(r.key,o); return o; });
