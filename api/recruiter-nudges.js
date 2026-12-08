@@ -106,6 +106,7 @@ module.exports = async function handler(req, res) {
     const people = cfg.people || {};
     let sent = 0; const skipped = [];
     for (const [key, p] of Object.entries(people)) {
+      if (key.startsWith("ig|")) continue; // IndiGo recruiters don't get nudges
       if (now && team && !key.startsWith(team + "|")) continue;
       const name = key.split("|").slice(1).join("|");
       if (!p || p.on === false) { mark(key, false, "Switched off"); continue; }

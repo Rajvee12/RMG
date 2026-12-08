@@ -3869,11 +3869,11 @@ function renderRcIg(head,body,teamSw){
         if(!confirm(`Load ${T.roles.length} IndiGo roles from "${f.name}"? This replaces the IndiGo recruiter data.`)) return; toast(`IndiGo tracker loaded: ${await igApply(T,f.name)}.`); }
       catch(e){ toast(e&&e.user?e.message:e&&e.message==="no_master"?"That file has no Master Hiring Tracker tab.":e&&e.code?writeErr(e):"Couldn't load that file."); } });
     inp.click(); };
-  const igSeg=el("div",{class:"seg-ctl"},[["report","Report"],["sourcing","Sourcing"],["nudges","Nudges ✨"]].map(([k,l])=>el("button",{"aria-pressed":String((S.rc.igView||"report")===k),onclick:()=>{ S.rc.igView=k; renderRecruit(); }},l)));
+  const igSeg=el("div",{class:"seg-ctl"},[["report","Report"],["sourcing","Sourcing"]].map(([k,l])=>el("button",{"aria-pressed":String((S.rc.igView||"report")===k),onclick:()=>{ S.rc.igView=k; renderRecruit(); }},l)));
   head.replaceChildren(...[teamSw,G?igSeg:null,el("span",{class:"sp"}),
     G?el("span",{class:"hint",style:"margin:0"},`IndiGo data: ${G.fileName||"tracker"}, loaded ${new Date(G.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}`):null,
     canW?el("button",{class:"btn",onclick:pickFile},"Upload IndiGo tracker"):null].filter(Boolean));
-  if(G&&S.rc.igView==="nudges"){ body.replaceChildren(nudgeView("ig")); return; }
+  if(S.rc.igView==="nudges") S.rc.igView="report"; // IndiGo recruiters don't get nudges
   if(G&&S.rc.igView==="sourcing"){ body.replaceChildren(srcView(S.taIg,who,"IndiGo TA",()=>{ S.rc.igRec=null; renderRecruit(); })); return; }
   if(!G){ body.replaceChildren(el("div",{class:"panel"},emptyState("No IndiGo recruiter data yet",el("p",{class:"hint",style:"margin-top:8px"},"This fills in by itself from the IndiGo demand feed (Automation → inbox:indigo, portfolio IndiGo) the next time the site syncs it. To load it now, open RMG demand forecast → linked sheets and click Sync on the IndiGo feed, or upload the TA Team Hiring Tracker - Raw Format file here.")))); return; }
   const months=igMonths(G), ym=S.month&&months.includes(S.month)?S.month:G.today.slice(0,7);
