@@ -3970,7 +3970,7 @@ function nudgeData(team,name){
     const K=rcClosure(C,ym), r=K.rec.find(y=>y.name===name)||{}, mine=K.people.filter(p=>p.recruiter===name&&p.joined&&p.doj&&p.doj<=today);
     mine.forEach(p=>{ const m=(p.doj||"").slice(0,7); if(m) byMonth[m]=(byMonth[m]||0)+1; });
     Object.assign(D,{unit:"joins",done:r.joinsM||0,week:mine.filter(p=>p.doj>=wk).length,open:x.open,risk:x.red,
-      offers:r.offersM||0,joins:r.joinsM||0,teamDone:K.joinsM,teamName:"AIONOS TA"});
+      offers:r.offersM||0,joins:r.joinsM||0,joinsAll:K.people.filter(p=>p.recruiter===name&&p.joined).length,teamDone:K.joinsM,teamName:"AIONOS TA"});
     const due=K.dueRoles.filter(q=>q.recruiter===name), joins=K.dueJoins.filter(p=>p.recruiter===name);
     due.filter(q=>q.overdue).slice(0,2).forEach(q=>D.focus.push({ico:"⏰",t:`${q.title}${q.account?` (${q.account})`:""}`,s:`Past its target date (${rcFmt(q.tdate)}). Push for an offer or reset the date with the hiring manager.`}));
     joins.slice(0,2).forEach(p=>D.focus.push({ico:"🤝",t:`Joining on ${rcFmt(p.doj)}: ${p.title}`,s:"Call the candidate to confirm the joining and clear any last doubts."}));
@@ -3983,7 +3983,7 @@ function nudgeData(team,name){
     const R=G.roles.filter(q=>q.recruiter===name), pos=a=>a.reduce((t,q)=>t+(q.positions||1),0), j=R.filter(q=>q.st==="joined"), o=R.filter(q=>q.st==="open");
     j.forEach(q=>{ const m=(q.closed||"").slice(0,7); if(/^\d{4}-\d{2}$/.test(m)) byMonth[m]=(byMonth[m]||0)+(q.positions||1); });
     Object.assign(D,{unit:"joins",done:pos(j.filter(q=>(q.closed||"").startsWith(ym))),week:pos(j.filter(q=>(q.closed||"")>=wk)),open:pos(o),risk:o.filter(q=>q.risk).length,
-      offers:pos(R.filter(q=>q.st==="offered")),joins:0,teamDone:pos(G.roles.filter(q=>q.st==="joined"&&(q.closed||"").startsWith(ym))),teamName:"IndiGo TA"});
+      offers:pos(R.filter(q=>q.st==="offered")),joins:0,joinsAll:pos(j),teamDone:pos(G.roles.filter(q=>q.st==="joined"&&(q.closed||"").startsWith(ym))),teamName:"IndiGo TA"});
     R.filter(q=>q.st==="offered").slice(0,2).forEach(q=>D.focus.push({ico:"🤝",t:`Offer out: ${q.title}${q.location?` (${q.location})`:""}`,s:"Stay close to the candidate until they join. A quick call today keeps them warm."}));
     o.filter(q=>q.risk).sort((a,b)=>(b.tat??0)-(a.tat??0)).slice(0,2).forEach(q=>D.focus.push({ico:"⏰",t:`${q.title}${q.location?` (${q.location})`:""}`,s:`Open ${q.tat} days. Fresh sourcing or a referral push could crack it.`}));
     o.filter(q=>!q.risk).sort((a,b)=>(b.tat??0)-(a.tat??0)).slice(0,2).forEach(q=>D.focus.push({ico:"🔎",t:`${q.title}${q.location?` (${q.location})`:""}`,s:`${q.positions>1?`${q.positions} positions, open`:"Open"} ${q.tat??"a few"} days. Line up profiles before it ages.`}));
@@ -4029,7 +4029,7 @@ function nudgeHTML(D){
   h+=`<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>${pct?`<td style="width:${pct}%;height:14px;background:${ACC};border-radius:7px 0 0 7px;font-size:0;line-height:0">&nbsp;</td>`:""}${pct<100?`<td style="height:14px;background:#EEF0F7;border-radius:${pct?"0 7px 7px 0":"7px"};font-size:0;line-height:0">&nbsp;</td>`:""}</tr></table>`;
   h+=`<div style="font-size:12px;color:${MUTED};margin-bottom:16px">${pct}% there${D.left?` · ${D.left} to go · ${D.daysLeft} working day${D.daysLeft===1?"":"s"} left`:" · target reached"}</div>`;
   if(D.badges.length) h+=`<div style="margin-bottom:16px">${D.badges.map(([i,t])=>`<span style="display:inline-block;background:#F3EEFF;color:${INK};border:1px solid #E2D8FB;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;margin:0 6px 6px 0">${i} ${esc(t)}</span>`).join("")}</div>`;
-  h+=`<table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr>${stat(D.week,`${D.unit[0].toUpperCase()+D.unit.slice(1)}, last 7 days`)}${stat(D.open,D.team==="ig"?"Open positions":"Open roles")}${stat(D.offers,D.team==="ig"?"Offers out":"Offers this month")}${stat(D.risk,"Past target")}</tr></table>`;
+  h+=`<table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr>${stat(D.joinsAll??D.done,"Total joins")}${stat(D.open,D.team==="ig"?"Open positions":"Open roles")}${stat(D.offers,D.team==="ig"?"Offers out":"Offers this month")}${stat(D.risk,"Past target")}</tr></table>`;
   h+=`<div style="font-size:16px;font-weight:800;margin:0 0 8px">Today's power moves 💪</div>`;
   if(D.focus.length) h+=D.focus.map((f,i)=>`<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr><td style="width:34px;vertical-align:top;font-size:20px;padding:8px 0 0 2px">${f.ico}</td><td style="padding:8px 12px;background:#FAFBFE;border:1px solid ${LINE};border-radius:10px"><div style="font-size:13.5px;font-weight:700">${i+1}. ${esc(f.t)}</div><div style="font-size:12.5px;color:${MUTED};margin-top:2px;line-height:1.45">${esc(f.s)}</div></td></tr></table>`).join("");
   else h+=`<p style="font-size:13px;color:${MUTED};margin:0 0 8px">Nothing urgent on your desk. A great day to build pipeline for next month.</p>`;
