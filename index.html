@@ -2701,7 +2701,10 @@ function dmRows(){
   const out=[];
   // 1. TA tracker roles (external hiring by recruiters)
   const C=rcCompute();
-  const ownPf=new Set(S.dmItems.map(it=>it.portfolio||pfOf({client:it.account})));
+  // A portfolio with its own demand sheet uses the sheet, not the AIONOS TA tracker (no double counting).
+  // IndiGo counts both: its sheet is the IndiGo TA team's tracker, and AIONOS TA also hires for IndiGo.
+  const BOTH_PF=["IndiGo"];
+  const ownPf=new Set(S.dmItems.map(it=>it.portfolio||pfOf({client:it.account})).filter(p=>!BOTH_PF.includes(p)));
   if(C){ const cByRole=new Map(); C.cands.forEach(c=>{ if(!cByRole.has(c.role)) cByRole.set(c.role,[]); cByRole.get(c.role).push(c); });
     C.roles.forEach(r=>{ if(ownPf.has(pfOf({client:r.account}))) return; const ov=S.dmOv[r.key]||{}; const cs=cByRole.get(r.key)||[]; const st=/hold/i.test(r.status)?"On hold":r.done?"Closed":"Open";
       const hit=cs.find(c=>/offer|join/i.test(c.stage)&&(c.empId||c.source)); const src=ov.source||(hit?(dmNormSrc(hit.source)||(hit.empId?"Bench":"")):"")||(st==="Closed"?"TA team":"");
