@@ -4086,6 +4086,7 @@ function nudgeView(team){
     const days=dayBoxes.map(l=>l.firstChild).filter(c=>c.checked).map(c=>Number(c.value));
     if(onI.checked&&!days.length){ toast("Pick at least one day."); return; }
     await nudgeSave({on:onI.checked,days,cc,bcc}); };
+  [ccI,bccI].forEach(x=>x.addEventListener("change",saveTop));
   const sel={key:S.rc.ndPrev||""};
   const preview=el("div",{class:"nd-prev"});
   const showPrev=k=>{ sel.key=k; S.rc.ndPrev=k; const [t,...n]=k.split("|"); const D=nudgeData(t,n.join("|"));
@@ -4124,7 +4125,9 @@ function nudgeView(team){
         el("label",{style:"display:flex;gap:8px;align-items:center;flex:1;min-width:240px"},el("b",null,"Cc"),ccI),
         el("label",{style:"display:flex;gap:8px;align-items:center;flex:1;min-width:240px"},el("b",null,"Bcc"),bccI),
         can?el("button",{class:"btn",onclick:saveTop},"Save"):null,
-        can?el("button",{class:"btn primary",onclick:()=>{ if(!onCount){ toast("Add an email for at least one recruiter first."); return; } if(confirm(`Send today's nudge now to ${onCount} recruiter${onCount===1?"":"s"} in ${team==="ig"?"IndiGo":"AIONOS"} TA?`)) nudgeCall("now=1&team="+team,j=>{ if(j.skipped&&j.skipped.length) setTimeout(()=>alert(`Sent to ${j.sent||0}. Not sent to ${j.skipped.length}:\n\n${j.skipped.join("\n")}`),300); return `Nudges sent to ${j.sent||0} recruiter${j.sent===1?"":"s"}${j.skipped&&j.skipped.length?`; ${j.skipped.length} not sent (see the list)`:""}.`; }); }},`Send now (${onCount})`):null),
+        can?el("button",{class:"btn primary",onclick:async()=>{ if(!onCount){ toast("Add an email for at least one recruiter first."); return; }
+          if(ccI.value.trim()!==(cfg.cc||[]).join(", ")||bccI.value.trim()!==(cfg.bcc||[]).join(", ")) await saveTop(); // use what's typed in Cc/Bcc now
+          if(confirm(`Send today's nudge now to ${onCount} recruiter${onCount===1?"":"s"} in ${team==="ig"?"IndiGo":"AIONOS"} TA?`)) nudgeCall("now=1&team="+team,j=>{ const cp=[...(j.cc||[]).map(x=>"Cc "+x),...(j.bcc||[]).map(x=>"Bcc "+x)].join(", "); if(j.skipped&&j.skipped.length) setTimeout(()=>alert(`Sent to ${j.sent||0}. Not sent to ${j.skipped.length}:\n\n${j.skipped.join("\n")}`),300); return `Nudges sent to ${j.sent||0} recruiter${j.sent===1?"":"s"}${cp?` (${cp})`:" (no Cc)"}${j.skipped&&j.skipped.length?`; ${j.skipped.length} not sent (see the list)`:""}.`; }); }},`Send now (${onCount})`):null),
       cfg.lastRun&&cfg.lastRun.skipped&&!cfg.lastRun.sent?el("p",{class:"nd-warn"},`⚠️ The last automatic send (${new Date(cfg.lastRun.at).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}) didn't go out: ${cfg.lastRun.skipped}`):null,
       (n=>n?el("p",{class:"nd-warn"},`⚠️ ${n} recruiter${n===1?" has":"s have"} no email, so they get nothing. Add their emails below.`):null)(people.filter(p=>!(cfg.people[nudgeKey(p.team,p.name)]||{}).email).length),
       el("p",{class:"hint",style:"margin:10px 0 0"},"Mail goes through the same Outlook flow as the reports. Only @aionos.ai addresses get it unless the domain is added to NUDGE_EXTRA_DOMAINS in Vercel (e.g. for IndiGo addresses).")),

@@ -120,7 +120,7 @@ module.exports = async function handler(req, res) {
     const stamp = { lastSent: new Date().toISOString(), lastCount: sent, lastRun: { at, sent, skipped: skipped.length ? `${skipped.length} not sent` : "" }, lastResults: Object.assign({}, cfg.lastResults || {}, results) };
     if (!now) stamp.lastAuto = new Date().toISOString();
     await mergeDoc("app/nudges", stamp);
-    return res.status(200).json({ ok: true, sent, skipped, figuresAt: saved.at || null });
+    return res.status(200).json({ ok: true, sent, skipped, cc: cc ? cc.split(";") : [], bcc: bcc ? bcc.split(";") : [], figuresAt: saved.at || null });
   } catch (e) {
     return fail(res, 502, "error", e && e.message ? e.message : "Couldn't send the nudges.");
   }
