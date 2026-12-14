@@ -4649,7 +4649,9 @@ const njName=n=>String(n||"").toLowerCase().replace(/[^a-z]/g,"");
 function njCandidates(){
   const C=rcCompute(); if(!C) return [];
   const K=rcClosure(C), today=rcToday(), from=new Date(Date.now()-NJ_DAYS*864e5).toISOString().slice(0,10), roleBy=new Map(C.roles.map(r=>[r.key,r]));
-  return K.people.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}));
+  // AIONOS hires only: client and partner hires are not added to the People directory
+  return K.people.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}))
+    .filter(({p,r})=>/aionos/i.test(r.account||p.account||""));
 }
 function njRecord({p,r}){
   const bill=String(r.billable||"").trim().toLowerCase(), emp=String(p.empId||"").trim();
