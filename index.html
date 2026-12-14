@@ -2709,7 +2709,7 @@ function dmCountText(st){ const n=st.count||0, x=st.split;
   if(!x) return `${fmt(n)} lines`;
   const parts=[[x.open,"open"],[x.hold,"on hold"],[x.tent,"tentative"],[x.off,"offered"],[x.join,"joined"],[x.closed,"closed"]].filter(([v])=>v).map(([v,l])=>`${fmt(v)} ${l}`);
   return `${fmt(n)} line${n===1?"":"s"}${parts.length?": "+parts.join(", "):""}`; }
-function dmNormStatus(v){ const t=String(v||"").toLowerCase(); if(/hold/.test(t)) return "On hold"; if(/clos|fill|fulfil|join|complet|done/.test(t)) return "Closed"; return "Open"; }
+function dmNormStatus(v){ const t=String(v||"").toLowerCase(); if(/hold/.test(t)) return "On hold"; if(/clos|fill|fulfil|join|complet|done|offer|accept|moved/.test(t)) return "Closed"; return "Open"; }
 function dmRows(){
   const out=[];
   // 1. TA tracker roles (external hiring by recruiters)
@@ -2745,7 +2745,7 @@ function dmParseWb(wb,{pf="",defaultPf="",origin,tab=""}={}){
   const find=(...ks)=>H.find(h=>ks.includes(N(h)))||H.find(h=>ks.some(k=>k.length>4&&N(h).includes(k)));
   const c={portfolio:find("portfolio","account","client","accountname","customer"),role:find("role","jobtitle","position","rolename","demandrole","title","designation"),location:find("location","city","country"),
     positions:find("noofpositions","positions","noofdemand","demand","openings","count","headcount","nos"),type:find("demandtype","type","confirmedtentative"),start:find("startdate","requisitiondate","reqdate","dateposted","opendate","raisedon","demanddate","requestdate"),
-    target:find("targetdate","needby","expecteddate","requiredby"),status:find("status","currentstatus","positionstatus"),closed:find("closuredate","closeddate","dateclosed","closedon","fulfilmentdate","filleddate"),
+    target:find("targetdate","needby","expecteddate","requiredby"),status:find("status","currentstatus","positionstatus","offeredaccepted","offerstatus","candidatestatus","stage"),closed:find("closuredate","closeddate","dateclosed","closedon","fulfilmentdate","filleddate"),
     source:find("source","fulfilmentsource","closedthrough","closurethrough","hiringsource"),stream:find("stream","workstream","subcategory","category","engagement","engagementtype","lob","lineofbusiness","tower","service","servicetype"),vendor:find("vendor","vendorname","agency"),hire:find("newreplacement","newreplacementbackfill","requisitiontype","hiringtype","reqtype","positiontype","replacement"),
     line:find("lineid","demandid","ritm","reqid","requisitionid","positionid"),offered:H.find(h=>["offered","offeredyettojoin","offers"].includes(N(h))),joined:H.find(h=>["joined","onboarded"].includes(N(h))),openN:H.find(h=>["open","openpositions","openroles","balanceopenings"].includes(N(h))),empId:find("employeeid","empid","employeecode"),filledBy:find("candidate","candidatename","filledby","employeename","name"),joinDate:find("expecteddoj","doj","dateofjoining","joiningdate","expecteddateofjoining","joinedon","expectedjoiningdate"),recruiter:find("recruiter","recruiterassigned")};
   if(!c.role) return {error:"Couldn't find a Role / Position column."};
@@ -2760,6 +2760,7 @@ function dmParseWb(wb,{pf="",defaultPf="",origin,tab=""}={}){
     const acc=String(g("portfolio")).trim(); const portfolio=pf||(acc?pfOf({client:acc}):(defaultPf||"AIONOS"));
     const it={origin,portfolio,account:acc,role,location:String(g("location")).trim(),positions:rcNum(g("positions"))||1,type:/tent/i.test(String(g("type")))?"Tentative":"Confirmed",
     start:rcDate(g("start")),target:rcDate(g("target")),status:dmNormStatus(g("status")||(rcDate(g("closed"))?"Closed":"Open")),closed:rcDate(g("closed")),source:dmNormSrc(g("source")),vendor:String(g("vendor")).trim(),empId:String(g("empId")).trim(),filledBy:String(g("filledBy")).trim(),recruiter:rcName(g("recruiter")),stream:String(g("stream")).trim(),hire:dmNormHire(g("hire"))};
+    { const t=String(g("status")).toLowerCase(); if(!it.stage&&/join/.test(t)) it.stage="Joined"; else if(!it.stage&&/offer|accept/.test(t)) it.stage="Offered"; }
     if(c.joinDate){ const jd=rcDate(g("joinDate")); if(jd) it.joinDate=jd; else if(String(g("joinDate")).trim()) it.joinPending=true; } // e.g. "Immediate"
     if(!it.source&&String(g("source")).trim()){ it.source="Vendor"; if(!it.vendor) it.vendor=String(g("source")).trim(); } // a named firm (e.g. Edgematics)
     if(taRaw){ if(/fulfil/.test(rawSt)){ it.status="Closed"; it.stage="Joined"; } else if(/offer/.test(rawSt)){ it.status="Closed"; it.stage="Offered"; } }
