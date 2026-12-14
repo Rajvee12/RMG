@@ -214,6 +214,14 @@ table.t{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 80%,var(--ink))}
 .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
+.fcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.fcard{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s,transform .15s}
+.fcard:hover{transform:translateY(-1px);border-color:var(--accent)}
+.fcard.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.fcard .fv{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.1}
+.fcard .fl{font-size:12.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcard .fb{height:4px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}
+.fcard .fb i{display:block;height:100%;background:var(--accent)}
 .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chip{display:inline-block;padding:1px 8px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;white-space:nowrap}
 .chip.hit{background:color-mix(in srgb,var(--good) 15%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent);color:color-mix(in srgb,var(--good) 75%,var(--ink));font-weight:600}
@@ -4415,10 +4423,11 @@ function openList(title,items,opt){
     const list=items.filter(x=>pass(x));
     note.textContent=F.size?`${fmt(tot(list))} of ${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"} · filtered by ${[...F.values()].join(", ")}`:(opt.note||`${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"}`);
     const secs=groups.map(([l,f])=>{ const all=new Set(items.map(f)); if(all.size<2) return null; const m=new Map(); items.filter(x=>pass(x,l)).forEach(x=>{ const k=f(x); m.set(k,(m.get(k)||0)+1); });
-      const n=[...m.values()].reduce((t,v)=>t+v,0), tab=(lbl,on,fn)=>el("button",{"aria-pressed":on?"true":"false",onclick:fn},lbl);
-      return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"seg-ctl",style:"margin-bottom:6px"},
-        tab(`All (${fmt(n)})`,!F.has(l),()=>{ F.delete(l); draw(); }),
-        ...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>tab(`${k} (${fmt(v)})`,F.get(l)===k,()=>{ F.set(l,k); draw(); })))); });
+      const n=[...m.values()].reduce((t,v)=>t+v,0), card=(lbl,v,on,fn)=>el("div",{class:"fcard"+(on?" on":""),role:"button",tabindex:"0",onclick:fn,onkeydown:ev=>{ if(ev.key==="Enter") fn(); }},
+        el("div",{class:"fv"},fmt(v)),el("div",{class:"fl"},lbl),el("div",{class:"fb"},el("i",{style:`width:${n?Math.round(v/n*100):0}%`})));
+      return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"fcards"},
+        card("All",n,!F.has(l),()=>{ F.delete(l); draw(); }),
+        ...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>card(k,v,F.get(l)===k,()=>{ F.set(l,k); draw(); })))); });
     const shown=list.slice(0,LIM);
     const tb=el("tbody",null,...shown.map(x=>people
       ?el("tr",{style:"cursor:pointer",onclick:()=>openDrawer(x)},el("td",{class:"who"},el("b",null,x.name||"—"),el("span",null,x.designation||"")),el("td",null,x.id||""),el("td",null,x.status||""),el("td",null,partnerOf(x)||pfOf(x)||"AIONOS"),el("td",null,x.location||""))
