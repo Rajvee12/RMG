@@ -4415,8 +4415,10 @@ function openList(title,items,opt){
     const list=items.filter(x=>pass(x));
     note.textContent=F.size?`${fmt(tot(list))} of ${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"} · filtered by ${[...F.values()].join(", ")}`:(opt.note||`${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"}`);
     const secs=groups.map(([l,f])=>{ const all=new Set(items.map(f)); if(all.size<2) return null; const m=new Map(); items.filter(x=>pass(x,l)).forEach(x=>{ const k=f(x); m.set(k,(m.get(k)||0)+1); });
-      return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"chips"},...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>{ const on=F.get(l)===k;
-        return el("span",{class:"chip"+(on?" on":""),role:"button",tabindex:"0",style:"cursor:pointer",title:on?"Click to clear":"Click to show only these",onclick:()=>{ if(on) F.delete(l); else F.set(l,k); draw(); }},`${k}: ${fmt(v)}`); }))); });
+      const n=[...m.values()].reduce((t,v)=>t+v,0), tab=(lbl,on,fn)=>el("button",{"aria-pressed":on?"true":"false",onclick:fn},lbl);
+      return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"seg-ctl",style:"margin-bottom:6px"},
+        tab(`All (${fmt(n)})`,!F.has(l),()=>{ F.delete(l); draw(); }),
+        ...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>tab(`${k} (${fmt(v)})`,F.get(l)===k,()=>{ F.set(l,k); draw(); })))); });
     const shown=list.slice(0,LIM);
     const tb=el("tbody",null,...shown.map(x=>people
       ?el("tr",{style:"cursor:pointer",onclick:()=>openDrawer(x)},el("td",{class:"who"},el("b",null,x.name||"—"),el("span",null,x.designation||"")),el("td",null,x.id||""),el("td",null,x.status||""),el("td",null,partnerOf(x)||pfOf(x)||"AIONOS"),el("td",null,x.location||""))
