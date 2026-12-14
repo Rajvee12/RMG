@@ -6072,7 +6072,7 @@ function renderHome(){
       el("li",null,el("b",null,"Utilised from bench this month"),el("span",null,fmt(N.bu)))),
     el("div",{style:"margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"},el("button",{class:"btn",onclick:()=>go("sla")},"SLA Watchdog"),el("button",{class:"btn",onclick:()=>go("leader")},"Leadership view")));
   box.replaceChildren(...head,
-    kpis([[fmt(high),"Urgent items","Act now",high?"var(--bad)":"var(--good)",()=>{ S.sla.open="over"; go("sla"); }],[fmt(T["Billable"]||0),"Billable","Click for split","var(--good)",openBillSplit],[fmt(T["On bench"]||0),"On bench","",null,()=>go("bench")],
+    kpis([[fmt(T["Billable"]||0),"Billable","Click for split","var(--good)",openBillSplit],[fmt(T["On bench"]||0),"On bench","",null,()=>go("bench")],
       [fmt((slaChecks().find(c=>c.k==="roll")||{rows:[]}).rows.length),"Rolling off in 30 days","",null,()=>go("alloc")],[fmt(T["Open positions"]||0),"Open positions","",null,()=>go("demand")],
       [fmt(N.nb),"New billable joiners","This month","var(--good)",()=>go("recruit")],[fmt(N.bu),"Utilised from bench","This month","var(--warn)",()=>openList("Utilised from bench this month",dmRows().filter(r=>r.status==="Closed"&&r.source==="Bench"&&((r.joinDate||r.closed)||"").startsWith(rcToday().slice(0,7))))]]),
     el("div",{class:"home-grid"},inbox,week));
