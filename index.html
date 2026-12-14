@@ -3303,7 +3303,10 @@ function rcHandover(r,names){ const pf=pfOf({client:r.account});
 function rcCompute(){
   const ta=S.ta; if(!ta||!Array.isArray(ta.roles)) return null;
   const today=rcToday(), byKey=new Map(), recNames=[...new Set(ta.roles.map(r=>r.recruiter).filter(Boolean))];
-  const roles=ta.roles.map(r0=>{ const r=rcHandover(r0,recNames), done=rcIsDone(r.status);
+  // same account spelled differently (AIONOS / Aionos): use the most common spelling
+  const acSp=new Map(); ta.roles.forEach(r=>{ const a=String(r.account||"").trim(); if(!a) return; const k=a.toLowerCase(), m=acSp.get(k)||new Map(); m.set(a,(m.get(a)||0)+1); acSp.set(k,m); });
+  const acName=a=>{ const t=String(a||"").trim(), m=acSp.get(t.toLowerCase()); return m?[...m.entries()].sort((x,y)=>y[1]-x[1]||(y[0]===y[0].toUpperCase())-(x[0]===x[0].toUpperCase()))[0][0]:t; };
+  const roles=ta.roles.map(r0=>{ const r=Object.assign({},rcHandover(r0,recNames),{account:acName(r0.account)}), done=rcIsDone(r.status);
     const tat=r.posted? rcDays(r.posted, done&&r.closed? r.closed : today):null;
     const overTarget= !done && ((r.targetDate&&today>r.targetDate)||(r.targetDays&&tat!=null&&tat>r.targetDays));
     const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account})}); byKey.set(r.key,o); return o; });
