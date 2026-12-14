@@ -2027,9 +2027,9 @@ function renderLeader(){
   parts.push(...leaderView(leaderData()));
   if(!S.viewer&&S.canWrite){
     // weekly leadership email: preview, test to me, then the leadership list
-    const prev=S.ldPreview?el("div",{class:"rc-report",id:"rc-report",style:"margin-top:14px;background:#EEF1F7"}):null; if(prev) prev.innerHTML=ldEmailHTML();
+    const prev=S.ldPreview?el("div",{class:"rc-report",id:"rc-report",style:"margin-top:14px;background:#EEF1F7"}):null; if(prev) prev.innerHTML=ldFullHTML();
     parts.push(el("div",{class:"panel",style:"margin-top:18px"},el("h3",{style:"margin-top:0"},"Leadership email"),
-      el("p",{class:"hint"},"A one-page summary for leadership: headcount, new billable joiners, bench and who was utilised from bench, hiring this week and month, open demand by portfolio and what needs attention. Counts only, no names. Preview it, send a test to yourself, then send it to the leadership list."),
+      el("p",{class:"hint"},"A one-page summary for leadership: headcount, new billable joiners, bench and who was utilised from bench, hiring this week and month, open demand by portfolio and what needs attention. Below it come the AIONOS TA and IndiGo TA recruiter reports, the same ones Jitansh gets. Preview it, send a test to yourself, then send it to the leadership list."),
       el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},
         el("button",{class:"btn",onclick:()=>{ S.ldPreview=!S.ldPreview; renderLeader(); if(S.ldPreview) setTimeout(()=>{ const x=$("#rc-report"); if(x) x.scrollIntoView({behavior:"smooth",block:"start"}); },50); }},S.ldPreview?"Hide preview":"Preview email"),
         el("button",{class:"btn primary",onclick:()=>ldSendReport(false,true)},`Send test to me${S.me?` (${S.me})`:""}`)),
@@ -2064,6 +2064,14 @@ function renderLeader(){
   box.replaceChildren(...parts);
 }
 /* ---------- Leadership email: one page, counts only, built for Outlook (tables and inline styles) ---------- */
+// Leadership email = leadership summary on top, then the AIONOS TA and IndiGo TA recruiter reports
+function ldFullHTML(){
+  let h=ldEmailHTML();
+  const sec=t=>`<div style="font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:28px auto 10px;padding:10px 14px;background:#1C2453;color:#FFFFFF;border-radius:8px;font-size:16px;font-weight:700">${t}</div>`;
+  try{ const C=rcCompute(); if(C) h+=sec("AIONOS TA: recruiter report")+rcReportHTML(C,{email:true}); }catch(_){}
+  try{ const G=igCompute(); if(G) h+=sec("IndiGo TA: recruiter report")+igReportHTML(G,{email:true}); }catch(_){}
+  return h;
+}
 function ldEmailHTML(){
   const d=leaderData(), today=rcToday(), ym=today.slice(0,7), wk=isoLocal(new Date(Date.now()-6*864e5)), cfg=slaCfg();
   const month=new Date().toLocaleDateString("en-GB",{month:"long"}), day=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
@@ -2182,9 +2190,9 @@ async function ldTestAuto(){
   }catch(e){ toast(e.message||"Couldn't run the test."); }
 }
 async function ldSendReport(auto,test){
-  const date=new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}), subject=`RMG leadership summary, ${date}`;
-  if(test){ if(!S.me){ toast("Sign in again to send a test."); return; } return mailReport(null,{to:[S.me],cc:[]},"[Test] "+subject,()=>ldEmailHTML(),false); }
-  return mailReport("app/report-mail-leader",S.mailLd,subject,()=>ldEmailHTML(),auto);
+  const date=new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}), subject=`RMG leadership summary and recruiter report, ${date}`;
+  if(test){ if(!S.me){ toast("Sign in again to send a test."); return; } return mailReport(null,{to:[S.me],cc:[]},"[Test] "+subject,()=>ldFullHTML(),false); }
+  return mailReport("app/report-mail-leader",S.mailLd,subject,()=>ldFullHTML(),auto);
 }
 /* ---------- SLA Watchdog: rules the team should act on, shown here and emailed daily ---------- */
 const SLA_DEF={rollDays:30,roleDays:45,benchDays:60,feedDays:7};
@@ -2233,7 +2241,7 @@ function slaDigestHTML(checks){
 // Saves the latest leadership email so the server can send it on Monday morning without anyone opening the site
 async function ldPublish(force){
   if(S.viewer||S.shared||!S.canWrite||S.demoOn||!S.ready||!S.db||!S.emps.length) return;
-  let html; try{ html=ldEmailHTML(); }catch(_){ return; }
+  let html; try{ html=ldFullHTML(); }catch(_){ return; }
   const sig=html.replace(/Figures as of [^<]*? from the RMG app\./,"");
   const old=S.ldPub&&S.ldPub.at?Date.now()-Date.parse(S.ldPub.at):Infinity;
   if(!force&&S.ldPub&&S.ldPub.sig===sig&&old<36e5) return;
