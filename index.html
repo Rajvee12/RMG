@@ -4423,8 +4423,8 @@ function openList(title,items,opt){
     const list=items.filter(x=>pass(x));
     note.textContent=F.size?`${fmt(tot(list))} of ${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"} · filtered by ${[...F.values()].join(", ")}`:(opt.note||`${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"}`);
     const secs=groups.map(([l,f])=>{ const all=new Set(items.map(f)); if(all.size<2) return null; const m=new Map(); items.filter(x=>pass(x,l)).forEach(x=>{ const k=f(x); m.set(k,(m.get(k)||0)+1); });
-      const n=[...m.values()].reduce((t,v)=>t+v,0), card=(lbl,v,on,fn)=>el("div",{class:"fcard"+(on?" on":""),role:"button",tabindex:"0",onclick:fn,onkeydown:ev=>{ if(ev.key==="Enter") fn(); }},
-        el("div",{class:"fv"},fmt(v)),el("div",{class:"fl"},lbl),el("div",{class:"fb"},el("i",{style:`width:${n?Math.round(v/n*100):0}%`})));
+      const n=[...m.values()].reduce((t,v)=>t+v,0), card=(lbl,v,on,fn)=>el("div",{class:"fcard"+(on?" on":""),role:"button",tabindex:"0",onclick:fn,onkeydown:ev=>{ if(ev.key==="Enter") fn(); },style:(c=>c?`--accent:${c}`:"")(lbl==="Billable"?"var(--good)":lbl==="Non-billable"?"#F28C28":"")},
+        el("div",{class:"fv",style:lbl==="Billable"?"color:var(--good)":lbl==="Non-billable"?"color:#F28C28":""},fmt(v)),el("div",{class:"fl"},lbl),el("div",{class:"fb"},el("i",{style:`width:${n?Math.round(v/n*100):0}%`})));
       return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"fcards"},
         card("All",n,!F.has(l),()=>{ F.delete(l); draw(); }),
         ...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>card(k,v,F.get(l)===k,()=>{ F.set(l,k); draw(); })))); });
