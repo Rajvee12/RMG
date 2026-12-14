@@ -4719,7 +4719,8 @@ function njReview(){
     el("td",null,can?el("button",{class:"btn ghost",style:"padding:4px 10px",onclick:()=>del([e],e.name)},"Remove"):null))));
   d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,"New joiners"),el("p",null,`${fmt(L.length)} added from the TA tracker · ${fmt(L.length-other.length)} AIONOS · ${fmt(other.length)} client / partner`)),
     el("div",{class:"dr-body"},L.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["Name","Employee ID","Account","Joined on","Status",""].map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"No new joiners from the TA tracker.")),
-    el("div",{class:"dr-foot"},can&&other.length?el("button",{class:"btn primary",onclick:()=>del(other,`${other.length} client / partner joiner${other.length===1?"":"s"}`)},`Remove all non-AIONOS (${other.length})`):null,
+    el("div",{class:"dr-foot"},can&&other.length?el("button",{class:"btn",onclick:()=>del(other,`${other.length} client / partner joiner${other.length===1?"":"s"}`)},`Remove non-AIONOS (${other.length})`):null,
+      can&&L.length?el("button",{class:"btn primary",onclick:()=>del(L,`all ${L.length} people added from the TA tracker`)},`Remove all (${L.length})`):null,
       L.length?el("button",{class:"btn",onclick:()=>saveXlsx(L.map(e=>({"Name":e.name,"Employee ID":e.provisional?"":e.id,"Account":e.client||"","Designation":e.designation||"","Joined on":e.joinedOn||"","Status":e.status||""})),"new-joiners.xlsx","New joiners")},"Export to Excel"):null,
       el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
   d.classList.add("full","on"); $("#scrim").classList.add("on");
