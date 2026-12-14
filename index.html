@@ -3308,6 +3308,9 @@ const REC_HANDOVER=[{pf:"Perpetuuiti",from:/raghvi/i,to:"Davina"}];
 function rcHandover(r,names){ const pf=pfOf({client:r.account});
   const h=REC_HANDOVER.find(x=>x.pf===pf&&x.from.test(r.recruiter||"")); if(!h) return r;
   return Object.assign({},r,{recruiter:names.find(n=>n.toLowerCase().startsWith(h.to.toLowerCase()))||h.to}); }
+// Accounts filled from bench (not recruiter hiring): their offers and joins are not counted as the recruiter's
+const REC_BENCH_ACCTS=[/^cbo$/i];
+const rcBenchAcct=a=>REC_BENCH_ACCTS.some(re=>re.test(String(a||"").trim()));
 function rcCompute(){
   const ta=S.ta; if(!ta||!Array.isArray(ta.roles)) return null;
   const today=rcToday(), byKey=new Map(), recNames=[...new Set(ta.roles.map(r=>r.recruiter).filter(Boolean))];
@@ -3317,13 +3320,13 @@ function rcCompute(){
   const roles=ta.roles.map(r0=>{ const r=Object.assign({},rcHandover(r0,recNames),{account:acName(r0.account)}), done=rcIsDone(r.status);
     const tat=r.posted? rcDays(r.posted, done&&r.closed? r.closed : today):null;
     const overTarget= !done && ((r.targetDate&&today>r.targetDate)||(r.targetDays&&tat!=null&&tat>r.targetDays));
-    const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account})}); byKey.set(r.key,o); return o; });
+    const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account}),benchHire:rcBenchAcct(r.account)}); byKey.set(r.key,o); return o; });
   const cands=(ta.cands||[]).map(c=>{ const role=byKey.get(c.role); return Object.assign({},c,{recruiter:role?role.recruiter:"",account:role?role.account:(c.role.split("|")[1]||"").trim(),title:role?role.title:c.role.split("|")[0].trim()}); });
   const recs=new Map();
   roles.forEach(r=>{ if(!recs.has(r.recruiter)) recs.set(r.recruiter,{name:r.recruiter,roles:[],cands:[]}); recs.get(r.recruiter).roles.push(r); });
   cands.forEach(c=>{ if(c.recruiter&&recs.has(c.recruiter)) recs.get(c.recruiter).cands.push(c); });
   const wk=new Date(Date.now()-6*864e5), wkS=`${wk.getFullYear()}-${rcPad(wk.getMonth()+1)}-${rcPad(wk.getDate())}`;
-  const list=[...recs.values()].map(x=>{ const open=x.roles.filter(r=>!r.done), sum=k=>x.roles.reduce((a,r)=>a+(r[k]||0),0);
+  const list=[...recs.values()].map(x=>{ const open=x.roles.filter(r=>!r.done), sum=k=>x.roles.reduce((a,r)=>a+((k==="offers"||k==="joined")&&r.benchHire?0:(r[k]||0)),0);
     const tats=open.map(r=>r.tat).filter(v=>v!=null); const lastAct=[...x.cands.map(c=>c.date),...x.roles.map(r=>r.lastUpdated)].filter(Boolean).sort().pop()||"";
     return Object.assign(x,{open:open.length,openPos:open.reduce((a,r)=>a+r.positions,0),total:x.roles.length,closed:x.roles.filter(r=>r.done).length,
       shared:sum("shared"),shortlisted:sum("shortlisted"),interviewed:sum("interviewed"),offers:sum("offers"),joined:sum("joined"),
@@ -3377,7 +3380,7 @@ function renderRecruit(){
 
   const L=C.list, open=C.roles.filter(r=>!r.done);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
-  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined: ${(c=>`${fmt(c("Billable"))} billable · ${fmt(c("Non-billable"))} non-billable${c("Not marked")?` · ${fmt(c("Not marked"))} not marked`:""}`)(k=>C.roles.filter(r=>rcBill(r)===k).reduce((a,r)=>a+(r.joined||0),0))}`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
+  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined: ${(c=>`${fmt(c("Billable"))} billable · ${fmt(c("Non-billable"))} non-billable${c("Not marked")?` · ${fmt(c("Not marked"))} not marked`:""}`)(k=>C.roles.filter(r=>rcBill(r)===k&&!r.benchHire).reduce((a,r)=>a+(r.joined||0),0))}`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
     .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("open","Open roles"),()=>rcOpenFull("Open roles",open),by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
 
   { const H=S.taHist&&S.taHist.days; const tot=k=>d=>Object.values(d||{}).reduce((a,x)=>a+(x[k]||0),0); decorateKpis(kp,[null,tot("open"),tot("shared"),tot("interviewed"),tot("offers"),null],H); }
@@ -3463,14 +3466,15 @@ const ymLabel=ym=>{ const m=ymRange(ym); return m?`${rcFmt(m[1])} – ${rcFmt(m[
 const rcPeriod=()=>S.rcRange&&S.rcRange.from&&S.rcRange.to?`${S.rcRange.from}..${S.rcRange.to}`:"";
 function rcClosure(C,ymArg){
   const today=C.today, ym=ymArg||today.slice(0,7), roleBy=new Map(C.roles.map(r=>[r.key,r]));
-  const people=C.cands.filter(c=>/offer|join/i.test(c.stage)&&!/declin|drop|reject|withdr|revok|back ?out|not join|no ?show/i.test(c.stage)).map(c=>{
+  const allPeople=C.cands.filter(c=>/offer|join/i.test(c.stage)&&!/declin|drop|reject|withdr|revok|back ?out|not join|no ?show/i.test(c.stage)).map(c=>{
     const role=roleBy.get(c.role)||{}; const joined=/join/i.test(c.stage);
     const offerDate=c.offerDate||(!joined?c.date:"");
     const doj=c.doj||(joined?c.date:"")||rcLooseDate(c.remarks,today);
     const req=role.posted||"";
-    return Object.assign({},c,{req,offerDate,doj,src:rcSrc(c),joined:joined||(!!doj&&doj<=today&&!!c.doj),
+    return Object.assign({},c,{req,offerDate,doj,src:role.benchHire?"Bench":rcSrc(c),joined:joined||(!!doj&&doj<=today&&!!c.doj),
       offerTat:req&&offerDate?rcDays(req,offerDate):null, joinTat:req&&doj&&(joined||doj<=today)?rcDays(req,doj):null}); });
-  people.forEach(p=>{ if(p.offerTat<0) p.offerTat=null; if(p.joinTat<0) p.joinTat=null; });
+  allPeople.forEach(p=>{ if(p.offerTat<0) p.offerTat=null; if(p.joinTat<0) p.joinTat=null; });
+  const people=allPeople.filter(p=>p.src!=="Bench"); // bench hires are not recruiter offers / joins
   const closed=C.roles.filter(r=>r.done&&!/hold/i.test(r.status));
   const in3=(()=>{ const d=new Date(Date.parse(today+"T00:00:00Z")+3*864e5); return d.toISOString().slice(0,10); })();
   const in7=(()=>{ const d=new Date(Date.parse(today+"T00:00:00Z")+7*864e5); return d.toISOString().slice(0,10); })();
@@ -3486,7 +3490,7 @@ function rcClosure(C,ymArg){
       offers:mine.length,joins:mine.filter(p=>/join/i.test(p.stage)).length,offerTat:avg(mine.map(p=>p.offerTat)),joinTat:avg(mine.map(p=>p.joinTat))}; });
   return {people,closed,ym,closedMTD:closed.filter(r=>inYm(r.closed,ym)).length,dueRoles,dueJoins,rec,
     offersM:people.filter(p=>inYm(p.offerDate,ym)).length,joinsM:people.filter(p=>p.joined&&inYm(p.doj,ym)).length,
-    hiresM:people.filter(p=>inYm(p.offerDate,ym)||(p.joined&&inYm(p.doj,ym))),
+    hiresM:allPeople.filter(p=>inYm(p.offerDate,ym)||(p.joined&&inYm(p.doj,ym))),
     offers:people.length,joins:people.filter(p=>/join/i.test(p.stage)).length,offerTat:avg(people.map(p=>p.offerTat)),joinTat:avg(people.map(p=>p.joinTat))};
 }
 
