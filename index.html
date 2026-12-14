@@ -309,6 +309,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
 .scrim.on{opacity:1;pointer-events:auto}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surface);z-index:51;transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column;border-left:1px solid var(--line);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .drawer.on{transform:none}
+.drawer.full{width:100%}
 .dr-head{padding:20px 22px 16px;border-bottom:1px solid var(--line)}
 .dr-head h2{margin:0;font-family:var(--display);font-size:22px}
 .dr-head p{margin:3px 0 10px;color:var(--muted)}
@@ -3364,8 +3365,8 @@ function renderRecruit(){
 
   const L=C.list, open=C.roles.filter(r=>!r.done);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
-  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",`${fmt(open.reduce((a,r)=>a+r.positions,0))} positions`],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
-    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("open","Open roles"),open,by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
+  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[()=>rcOpenFull("Open roles",open),open,by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
 
   { const H=S.taHist&&S.taHist.days; const tot=k=>d=>Object.values(d||{}).reduce((a,x)=>a+(x[k]||0),0); decorateKpis(kp,[null,tot("open"),tot("shared"),tot("interviewed"),tot("offers"),null],H); }
   // auto-assign ladder
@@ -3383,7 +3384,7 @@ function renderRecruit(){
     const load=el("div",{class:"rc-load"+(x.open>=Q?" over":"")},el("i",{style:`width:${Math.min(100,x.open/Q*100)}%`}));
     tb.append(el("tr",{class:S.rc.sel===x.name?"sel":"",onclick:()=>{ S.rc.sel=x.name; renderRecruit(); window.scrollTo(0,0); }},
       el("td",{class:"who"},el("b",null,x.name),el("span",null,x.accounts.map(a=>a[0]).join(", "))),
-      el("td",null,el("div",null,`${x.open} / ${x.total}`),load),
+      el("td",null,el("div",null,`${x.open} / ${x.total}`),el("div",{style:"font-size:11.5px;color:var(--muted)"},(o=>`${o.filter(r=>rcBill(r)==="Billable").length} B · ${o.filter(r=>rcBill(r)==="Non-billable").length} NB`)(x.roles.filter(r=>!r.done))),load),
       el("td",{class:"num"},fmt(x.openPos)),
       el("td",{class:"num"},fmt(x.shared),d("shared")), el("td",{class:"num"},fmt(x.shortlisted)), el("td",{class:"num"},fmt(x.interviewed),d("interviewed")),
       el("td",{class:"num"},fmt(x.offers),d("offers")), el("td",{class:"num"},fmt(x.joined),d("joined")),
@@ -3505,8 +3506,8 @@ function renderRcPerson(C,x,body){
     try{ await navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([text],{type:"text/plain"})})]); toast("Copied. Paste it into an Outlook email."); }
     catch(_){ toast("Copy didn't work in this browser. Use Print / PDF instead."); } };
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(7,minmax(0,1fr))"});
-  [[fmt(x.open),"Open roles",x.open>=Q?`At quota (${Q})`:`${fmt(x.openPos)} positions`],[fmt(r.offersM??0),`Offers in ${month}`,"By offer date"],[fmt(r.joinsM??0),`Joined in ${month}`,"By date of joining"],[fmt(r.offers??0),"Offers to date",""],[fmt(r.joins??0),"Joined to date",""],[d(r.offerTat),"Avg offer TAT","Req date to offer"],[d(r.joinTat),"Avg joining TAT","Req date to joining"]]
-    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(ym=>[x.roles.filter(r=>!r.done),()=>openList(`Offers in ${month}`,P.mine.filter(p=>(p.offerDate||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList(`Joined in ${month}`,P.mine.filter(p=>p.joined&&(p.doj||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offers to date",P.mine,{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Joined to date",P.mine.filter(p=>p.joined),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offer TAT",P.mine.filter(p=>p.offerTat!=null).map(p=>({name:p.name,role:p.role,n:p.offerTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]}),()=>openList("Joining TAT",P.mine.filter(p=>p.joinTat!=null).map(p=>({name:p.name,role:p.role,n:p.joinTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]})])(rcToday().slice(0,7))[i])));
+  [[fmt(x.open),"Open roles",rcBillSub(x.roles.filter(r=>!r.done))],[fmt(r.offersM??0),`Offers in ${month}`,"By offer date"],[fmt(r.joinsM??0),`Joined in ${month}`,"By date of joining"],[fmt(r.offers??0),"Offers to date",""],[fmt(r.joins??0),"Joined to date",""],[d(r.offerTat),"Avg offer TAT","Req date to offer"],[d(r.joinTat),"Avg joining TAT","Req date to joining"]]
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(ym=>[()=>rcOpenFull(`${x.name}: open roles`,x.roles.filter(r=>!r.done)),()=>openList(`Offers in ${month}`,P.mine.filter(p=>(p.offerDate||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList(`Joined in ${month}`,P.mine.filter(p=>p.joined&&(p.doj||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offers to date",P.mine,{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Joined to date",P.mine.filter(p=>p.joined),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offer TAT",P.mine.filter(p=>p.offerTat!=null).map(p=>({name:p.name,role:p.role,n:p.offerTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]}),()=>openList("Joining TAT",P.mine.filter(p=>p.joinTat!=null).map(p=>({name:p.name,role:p.role,n:p.joinTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]})])(rcToday().slice(0,7))[i])));
   const fmax=Math.max(1,...P.funnel.map(f=>f[1])); const fBox=el("div");
   hbars(fBox,P.funnel.map(([l,v],i)=>({label:l,value:v,color:"var(--accent)",title:i?`${l}: ${v} (${P.funnel[i-1][1]?Math.round(v/P.funnel[i-1][1]*100):0}% of ${P.funnel[i-1][0].toLowerCase()})`:`${l}: ${v}`})));
   const remind=el("div");
@@ -4387,13 +4388,21 @@ function kpiEl(v,l,sb,act,color){
     el("div",{class:"v",style:color?`color:${color}`:""},v),el("div",{class:"l"},l),sb?el("div",{class:"s"},sb):null);
 }
 const OL_COLS=[["Name","name"],["Role","role"],["Role","title"],["Recruiter","recruiter"],["Portfolio","portfolio"],["Account","account"],["Stream","igStream"],["Location","location"],["Positions","positions"],["Status","status"],["Stage","stage"],["Source","source"],["Via","via"],["Date","date"],["Closed","closed"],["People","people"],["Count","n"]];
+// Billable / Non-billable from the TA tracker's "Billable / Non-Billable" column
+const rcBill=r=>{ const t=String(r.billable||"").toLowerCase(); return /non/.test(t)?"Non-billable":/bill|partial/.test(t)?"Billable":"Not marked"; };
+const rcBillSub=roles=>{ const c=k=>roles.filter(r=>rcBill(r)===k).length, b=c("Billable"), n=c("Non-billable"), u=roles.length-b-n; return `${fmt(b)} billable · ${fmt(n)} non-billable${u?` · ${fmt(u)} not marked`:""}`; };
+function rcOpenFull(title,roles){
+  const rows=roles.slice().sort((a,b)=>rcBill(a).localeCompare(rcBill(b))||(b.tat??0)-(a.tat??0)).map(r=>({title:r.title,account:r.account,recruiter:r.recruiter,bill:rcBill(r),positions:r.positions||1,posted:r.posted?rcFmt(r.posted):"",tat:r.tat??"",status:r.status}));
+  openList(title,rows,{full:true,note:`${fmt(roles.length)} open roles · ${rcBillSub(roles)}`,split:[["Billable / non-billable",x=>x.bill],["By recruiter",x=>x.recruiter],["By account",x=>x.account]],
+    cols:[["Role","title"],["Account","account"],["Recruiter","recruiter"],["Billable?","bill"],["Positions","positions"],["Posted","posted"],["Days open","tat"],["Status","status"]]});
+}
 function openList(title,items,opt){
   opt=opt||{}; items=items||[]; const d=$("#drawer"), people=items.length&&items[0]&&items[0]._key!==undefined&&"_deploy" in items[0];
   const cols=opt.cols||(people?null:OL_COLS.filter(([h,k],i,a)=>items.some(x=>x&&x[k]!=null&&x[k]!=="")&&a.findIndex(y=>y[0]===h&&items.some(x=>x&&x[y[1]]!=null&&x[y[1]]!==""))===i).slice(0,6));
   const total=people?items.length:(items.some(x=>x&&x.positions)&&!opt.cols?items.reduce((a,x)=>a+(Number(x.positions)||1),0):items.length);
   const split=(lbl,fn)=>{ const m=new Map(); items.forEach(x=>{ const k=fn(x)||"Not set"; m.set(k,(m.get(k)||0)+1); }); if(m.size<2) return null;
     return el("div",{class:"dr-sec"},el("h4",null,lbl),el("div",{class:"chips"},...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,v])=>el("span",{class:"chip"},`${k}: ${fmt(v)}`)))); };
-  const sec=people?[split("By portfolio",e=>partnerOf(e)||(e._cx?"AIONOS CX":pfOf(e))||"AIONOS"),split("By status",e=>e.status)]
+  const sec=opt.split?opt.split.map(([l,f])=>split(l,f)):people?[split("By portfolio",e=>partnerOf(e)||(e._cx?"AIONOS CX":pfOf(e))||"AIONOS"),split("By status",e=>e.status)]
     :[split("By portfolio",x=>x.portfolio||x.account||x.pf),split("By status",x=>x.status||x.stage)];
   const LIM=300, shown=items.slice(0,LIM);
   const head=people?["Name","Employee ID","Status","Portfolio","Location"]:cols.map(c=>c[0]);
@@ -4408,7 +4417,7 @@ function openList(title,items,opt){
     el("div",{class:"dr-foot"},
       items.length?el("button",{class:"btn",onclick:()=>saveXlsx(people?rowsForExport(items):items.map(x=>Object.fromEntries(cols.map(([h,k])=>[h,x[k]??""]))),`${String(title).replace(/[^a-z0-9]+/gi,"-").toLowerCase()}.xlsx`,"List")},"Export to Excel"):null,
       el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
-  d.classList.add("on"); $("#scrim").classList.add("on");
+  d.classList.toggle("full",!!opt.full); d.classList.add("on"); $("#scrim").classList.add("on");
 }
 // Billable split: one total everywhere, the breakdown opens on click
 function billSplit(aioOnly){
@@ -4429,7 +4438,7 @@ function openBillSplit(aioOnly){
     el("div",{class:"dr-foot"},el("button",{class:"btn primary",onclick:()=>{closeDrawer();openDir({status:"Billable"});}},"See the people"),el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
   d.classList.add("on"); $("#scrim").classList.add("on");
 }
-function closeDrawer(){ $("#drawer").classList.remove("on"); $("#scrim").classList.remove("on"); }
+function closeDrawer(){ $("#drawer").classList.remove("on","full"); $("#scrim").classList.remove("on"); }
 $("#scrim").addEventListener("click",closeDrawer);
 document.addEventListener("keydown",ev=>{ if(ev.key==="Escape") closeDrawer(); });
 
