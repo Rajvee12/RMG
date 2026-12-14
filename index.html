@@ -214,6 +214,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 80%,var(--ink))}
 .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chip{display:inline-block;padding:1px 8px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;white-space:nowrap}
 .chip.hit{background:color-mix(in srgb,var(--good) 15%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent);color:color-mix(in srgb,var(--good) 75%,var(--ink));font-weight:600}
 .chip.miss{text-decoration:line-through;opacity:.6}
@@ -4400,24 +4401,31 @@ function rcOpenFull(title,roles){
 function openList(title,items,opt){
   opt=opt||{}; items=items||[]; const d=$("#drawer"), people=items.length&&items[0]&&items[0]._key!==undefined&&"_deploy" in items[0];
   const cols=opt.cols||(people?null:OL_COLS.filter(([h,k],i,a)=>items.some(x=>x&&x[k]!=null&&x[k]!=="")&&a.findIndex(y=>y[0]===h&&items.some(x=>x&&x[y[1]]!=null&&x[y[1]]!==""))===i).slice(0,6));
-  const total=people?items.length:(items.some(x=>x&&x.positions)&&!opt.cols?items.reduce((a,x)=>a+(Number(x.positions)||1),0):items.length);
-  const split=(lbl,fn)=>{ const m=new Map(); items.forEach(x=>{ const k=fn(x)||"Not set"; m.set(k,(m.get(k)||0)+1); }); if(m.size<2) return null;
-    return el("div",{class:"dr-sec"},el("h4",null,lbl),el("div",{class:"chips"},...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,v])=>el("span",{class:"chip"},`${k}: ${fmt(v)}`)))); };
-  const sec=opt.split?opt.split.map(([l,f])=>split(l,f)):people?[split("By portfolio",e=>partnerOf(e)||(e._cx?"AIONOS CX":pfOf(e))||"AIONOS"),split("By status",e=>e.status)]
-    :[split("By portfolio",x=>x.portfolio||x.account||x.pf),split("By status",x=>x.status||x.stage)];
-  const LIM=300, shown=items.slice(0,LIM);
-  const head=people?["Name","Employee ID","Status","Portfolio","Location"]:cols.map(c=>c[0]);
-  const tb=el("tbody",null,...shown.map(x=>people
-    ?el("tr",{style:"cursor:pointer",onclick:()=>openDrawer(x)},el("td",{class:"who"},el("b",null,x.name||"—"),el("span",null,x.designation||"")),el("td",null,x.id||""),el("td",null,x.status||""),el("td",null,partnerOf(x)||pfOf(x)||"AIONOS"),el("td",null,x.location||""))
-    :el("tr",x&&x.go?{style:"cursor:pointer",onclick:()=>{ closeDrawer(); x.go(); }}:null,...cols.map(([,k])=>el("td",null,x[k]==null?"":typeof x[k]==="number"?fmt(x[k]):String(x[k]))))));
-  d.replaceChildren(
-    el("div",{class:"dr-head"},el("h2",null,title),el("p",null,opt.note||`${fmt(total)} ${people?"people":items.length===total?"rows":"positions"}`)),
-    el("div",{class:"dr-body"},...sec.filter(Boolean),
-      items.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"Nothing to show."),
-      items.length>LIM?el("p",{class:"hint"},`Showing ${LIM} of ${fmt(items.length)}. Export to see all.`):null),
-    el("div",{class:"dr-foot"},
-      items.length?el("button",{class:"btn",onclick:()=>saveXlsx(people?rowsForExport(items):items.map(x=>Object.fromEntries(cols.map(([h,k])=>[h,x[k]??""]))),`${String(title).replace(/[^a-z0-9]+/gi,"-").toLowerCase()}.xlsx`,"List")},"Export to Excel"):null,
-      el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  const posCount=!people&&items.some(x=>x&&x.positions)&&!opt.cols, tot=a=>people?a.length:posCount?a.reduce((t,x)=>t+(Number(x.positions)||1),0):a.length;
+  const groups=(opt.split?opt.split:people?[["By portfolio",e=>partnerOf(e)||(e._cx?"AIONOS CX":pfOf(e))||"AIONOS"],["By status",e=>e.status]]
+    :[["By portfolio",x=>x.portfolio||x.account||x.pf],["By status",x=>x.status||x.stage]]).map(([l,f])=>[l,x=>f(x)||"Not set"]);
+  const F=new Map(); // chosen chip per group: click a chip to show only those rows, click again to clear
+  const pass=(x,skip)=>groups.every(([l,f])=>l===skip||!F.has(l)||f(x)===F.get(l));
+  const LIM=300, head=people?["Name","Employee ID","Status","Portfolio","Location"]:cols.map(c=>c[0]);
+  const body=el("div",{class:"dr-body"}), note=el("p"), exp=el("button",{class:"btn"},"Export to Excel");
+  const draw=()=>{
+    const list=items.filter(x=>pass(x));
+    note.textContent=F.size?`${fmt(tot(list))} of ${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"} · filtered by ${[...F.values()].join(", ")}`:(opt.note||`${fmt(tot(items))} ${people?"people":posCount?"positions":"rows"}`);
+    const secs=groups.map(([l,f])=>{ const all=new Set(items.map(f)); if(all.size<2) return null; const m=new Map(); items.filter(x=>pass(x,l)).forEach(x=>{ const k=f(x); m.set(k,(m.get(k)||0)+1); });
+      return el("div",{class:"dr-sec"},el("h4",null,l),el("div",{class:"chips"},...[...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20).map(([k,v])=>{ const on=F.get(l)===k;
+        return el("span",{class:"chip"+(on?" on":""),role:"button",tabindex:"0",style:"cursor:pointer",title:on?"Click to clear":"Click to show only these",onclick:()=>{ if(on) F.delete(l); else F.set(l,k); draw(); }},`${k}: ${fmt(v)}`); }))); });
+    const shown=list.slice(0,LIM);
+    const tb=el("tbody",null,...shown.map(x=>people
+      ?el("tr",{style:"cursor:pointer",onclick:()=>openDrawer(x)},el("td",{class:"who"},el("b",null,x.name||"—"),el("span",null,x.designation||"")),el("td",null,x.id||""),el("td",null,x.status||""),el("td",null,partnerOf(x)||pfOf(x)||"AIONOS"),el("td",null,x.location||""))
+      :el("tr",x&&x.go?{style:"cursor:pointer",onclick:()=>{ closeDrawer(); x.go(); }}:null,...cols.map(([,k])=>el("td",null,x[k]==null?"":typeof x[k]==="number"?fmt(x[k]):String(x[k]))))));
+    body.replaceChildren(...secs.filter(Boolean),F.size?el("p",null,el("button",{class:"btn ghost",style:"padding:4px 10px",onclick:()=>{ F.clear(); draw(); }},"Clear filters")):null,
+      list.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"Nothing to show."),
+      list.length>LIM?el("p",{class:"hint"},`Showing ${LIM} of ${fmt(list.length)}. Export to see all.`):null);
+    exp.style.display=list.length?"":"none";
+    exp.onclick=()=>saveXlsx(people?rowsForExport(list):list.map(x=>Object.fromEntries(cols.map(([h,k])=>[h,x[k]??""]))),`${String(title).replace(/[^a-z0-9]+/gi,"-").toLowerCase()}.xlsx`,"List");
+  };
+  draw();
+  d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,title),note),body,el("div",{class:"dr-foot"},exp,el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
   d.classList.toggle("full",!!opt.full); d.classList.add("on"); $("#scrim").classList.add("on");
 }
 // Billable split: one total everywhere, the breakdown opens on click
