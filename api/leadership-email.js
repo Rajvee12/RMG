@@ -85,7 +85,7 @@ module.exports = async function handler(req, res) {
     const stale = days > STALE_DAYS
       ? `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;background:#FFF4D6;border-left:4px solid #D99A00;padding:10px 14px;margin:0 auto 12px;max-width:640px">These figures are from ${Math.round(days)} days ago, the last time someone from the RMG team had the app open.</div>`
       : "";
-    const subject = `${test ? "[Test] " : ""}RMG leadership summary, ${istLabel()}`;
+    const subject = `${test ? "[Test] " : ""}RMG leadership summary and recruiter report, ${istLabel()}`;
 
     const r = await fetch(FLOW, {
       method: "POST",
