@@ -3366,7 +3366,7 @@ function renderRecruit(){
   const L=C.list, open=C.roles.filter(r=>!r.done);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
   [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
-    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[()=>rcOpenFull("Open roles",open),open,by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
+    .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("open","Open roles"),()=>rcOpenFull("Open roles",open),by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
 
   { const H=S.taHist&&S.taHist.days; const tot=k=>d=>Object.values(d||{}).reduce((a,x)=>a+(x[k]||0),0); decorateKpis(kp,[null,tot("open"),tot("shared"),tot("interviewed"),tot("offers"),null],H); }
   // auto-assign ladder
