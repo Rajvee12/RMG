@@ -1064,7 +1064,7 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
           <label class="f narrow">Min exp<input class="inp" id="f-minexp" type="number" min="0" step="1" placeholder="Yrs"></label>
           <button class="btn ghost" id="f-clear">Clear filters</button>
         </div>
-        <div class="tbar"><div class="meta" id="dir-meta"></div><button class="btn" id="dir-export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export to Excel</button><button class="btn primary write-only" data-go="manage" data-new="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add employee</button></div>
+        <div class="tbar"><div class="meta" id="dir-meta"></div><button class="btn" id="dir-nj">New joiners</button><button class="btn" id="dir-export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export to Excel</button><button class="btn primary write-only" data-go="manage" data-new="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add employee</button></div>
         <div class="twrap"><table class="t" id="dir-table"><thead></thead><tbody></tbody></table></div>
         <div class="pager" id="dir-pager"></div>
       </section>
@@ -4707,6 +4707,22 @@ async function saveRecords(recs, mode, onProgress){
   try{ const m=S.db.doc("app/meta"); await m.set({lastWriteAt:new Date().toISOString(), lastWriteCount:recs.length, lastWriteMode:mode}); }catch(_){}
 }
 // Removes many people at once: one write per shard instead of one per person
+// New joiners added from the TA tracker: review in full screen and remove the ones that shouldn't be there
+function njReview(){
+  const d=$("#drawer"), L=S.emps.filter(e=>e.source==="TA tracker").sort((a,b)=>String(b.joinedOn||"").localeCompare(String(a.joinedOn||"")));
+  const isAio=e=>/aionos/i.test(e.client||""), other=L.filter(e=>!isAio(e)), can=S.canWrite&&!S.viewer;
+  const del=async(list,what)=>{ if(!list.length||!confirm(`Remove ${what} from the People directory?\n\n${list.slice(0,15).map(e=>`${e.name} (${e.client||"no account"})`).join("\n")}${list.length>15?`\n…and ${list.length-15} more`:""}`)) return;
+    try{ await removeRecords(list.map(e=>e._key)); S.emps=S.emps.filter(e=>!list.includes(e)); toast(`Removed ${list.length}.`); njReview(); }catch(err){ toast(writeErr(err)); } };
+  const tb=el("tbody",null,...L.map(e=>el("tr",null,el("td",{class:"who"},el("b",null,e.name),el("span",null,e.designation||"")),el("td",null,e.provisional?"Waiting for Employee ID":e.id),
+    el("td",null,e.client||"—",isAio(e)?null:el("span",{class:"rc-pill rc-red",style:"margin-left:6px;font-size:11px"},"Not AIONOS")),el("td",null,e.joinedOn?rcFmt(e.joinedOn):"—"),el("td",null,e.status||""),
+    el("td",null,can?el("button",{class:"btn ghost",style:"padding:4px 10px",onclick:()=>del([e],e.name)},"Remove"):null))));
+  d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,"New joiners"),el("p",null,`${fmt(L.length)} added from the TA tracker · ${fmt(L.length-other.length)} AIONOS · ${fmt(other.length)} client / partner`)),
+    el("div",{class:"dr-body"},L.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["Name","Employee ID","Account","Joined on","Status",""].map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"No new joiners from the TA tracker.")),
+    el("div",{class:"dr-foot"},can&&other.length?el("button",{class:"btn primary",onclick:()=>del(other,`${other.length} client / partner joiner${other.length===1?"":"s"}`)},`Remove all non-AIONOS (${other.length})`):null,
+      L.length?el("button",{class:"btn",onclick:()=>saveXlsx(L.map(e=>({"Name":e.name,"Employee ID":e.provisional?"":e.id,"Account":e.client||"","Designation":e.designation||"","Joined on":e.joinedOn||"","Status":e.status||""})),"new-joiners.xlsx","New joiners")},"Export to Excel"):null,
+      el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  d.classList.add("full","on"); $("#scrim").classList.add("on");
+}
 async function removeRecords(keys){
   if(!keys.length) return;
   if(S.demoOn){ const g=new Set(keys); S.demo=S.demo.filter(e=>!g.has(e._key)); refreshAll(); return; }
@@ -4836,6 +4852,7 @@ async function saveXlsx(rows, filename, sheet="Employees"){
 }
 $("#dl-template").addEventListener("click",()=>{ const o={}; FIELDS.forEach(f=>o[f.label]=""); Object.assign(o,{"Employee ID":"AIO1001","Full name":"Example Person","Email":"example@aionos.ai","Designation":"Senior Consultant","Grade / band":"B2","Department / practice":"Digital Engineering","Entity":"AIONOS","Location":"Gurugram","Region":"India","Experience (yrs)":6,"Skills (comma separated)":"Azure, Terraform, Kubernetes, DevOps","Billing status":"Billable","Allocation %":100,"Current project":"Cloud migration","Client / account":"IndiGo","Project end / roll-off":"2026-12-31","On bench since":"","Reporting manager":"Manager name","Notes":""}); saveXlsx([o],"aionos-rmg-template.xlsx"); });
 $("#dl-all").addEventListener("click",()=>saveXlsx(rowsForExport(sortList(S.emps,"name",1)),"aionos-rmg-all.xlsx"));
+$("#dir-nj").addEventListener("click",()=>njReview());
 $("#dir-export").addEventListener("click",()=>saveXlsx(rowsForExport(sortList(applyFilters(S.emps,getDirFilters()),S.dir.sort,S.dir.dirn)),"aionos-rmg-filtered.xlsx"));
 $("#bn-export").addEventListener("click",()=>saveXlsx(rowsForExport(benchList(S.bnTab)),`aionos-rmg-${S.bnTab}.xlsx`));
 
