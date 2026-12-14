@@ -1064,7 +1064,7 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
           <label class="f narrow">Min exp<input class="inp" id="f-minexp" type="number" min="0" step="1" placeholder="Yrs"></label>
           <button class="btn ghost" id="f-clear">Clear filters</button>
         </div>
-        <div class="tbar"><div class="meta" id="dir-meta"></div><button class="btn" id="dir-export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export to Excel</button><button class="btn primary write-only" data-go="manage" data-new="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add employee</button></div>
+        <div class="tbar"><div class="meta" id="dir-meta"></div><button class="btn" id="dir-nj">New joiners</button><button class="btn" id="dir-export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export to Excel</button><button class="btn primary write-only" data-go="manage" data-new="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add employee</button></div>
         <div class="twrap"><table class="t" id="dir-table"><thead></thead><tbody></tbody></table></div>
         <div class="pager" id="dir-pager"></div>
       </section>
@@ -3365,7 +3365,7 @@ function renderRecruit(){
 
   const L=C.list, open=C.roles.filter(r=>!r.done);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
-  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
+  [[fmt(L.length),"Recruiters",""],[fmt(open.length),"Open roles",rcBillSub(open)],[fmt(L.reduce((a,x)=>a+x.shared,0)),"Profiles shared",""],[fmt(L.reduce((a,x)=>a+x.interviewed,0)),"Interviewed",""],[fmt(L.reduce((a,x)=>a+x.offers,0)),"Offers",`${fmt(L.reduce((a,x)=>a+x.joined,0))} joined: ${(c=>`${fmt(c("Billable"))} billable · ${fmt(c("Non-billable"))} non-billable${c("Not marked")?` · ${fmt(c("Not marked"))} not marked`:""}`)(k=>C.roles.filter(r=>rcBill(r)===k).reduce((a,r)=>a+(r.joined||0),0))}`],[fmt(L.reduce((a,x)=>a+x.red,0)),"Roles at risk","Red health or past target TAT"]]
     .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("open","Open roles"),()=>rcOpenFull("Open roles",open),by("shared","Profiles shared"),by("interviewed","Interviewed"),by("offers","Offers"),open.filter(r=>String(r.health||"").toLowerCase()==="red"||r.overTarget)])((k,lb)=>()=>openList(lb,L.map(x=>({name:x.name,n:x[k],go:()=>{ S.rc.sel=x.name; renderRecruit(); }})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}))[i])));
 
   { const H=S.taHist&&S.taHist.days; const tot=k=>d=>Object.values(d||{}).reduce((a,x)=>a+(x[k]||0),0); decorateKpis(kp,[null,tot("open"),tot("shared"),tot("interviewed"),tot("offers"),null],H); }
@@ -3506,7 +3506,7 @@ function renderRcPerson(C,x,body){
     try{ await navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([text],{type:"text/plain"})})]); toast("Copied. Paste it into an Outlook email."); }
     catch(_){ toast("Copy didn't work in this browser. Use Print / PDF instead."); } };
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(7,minmax(0,1fr))"});
-  [[fmt(x.open),"Open roles",rcBillSub(x.roles.filter(r=>!r.done))],[fmt(r.offersM??0),`Offers in ${month}`,"By offer date"],[fmt(r.joinsM??0),`Joined in ${month}`,"By date of joining"],[fmt(r.offers??0),"Offers to date",""],[fmt(r.joins??0),"Joined to date",""],[d(r.offerTat),"Avg offer TAT","Req date to offer"],[d(r.joinTat),"Avg joining TAT","Req date to joining"]]
+  [[fmt(x.open),"Open roles",rcBillSub(x.roles.filter(r=>!r.done))],[fmt(r.offersM??0),`Offers in ${month}`,"By offer date"],[fmt(r.joinsM??0),`Joined in ${month}`,rcJoinSub(C,P.mine.filter(p=>p.joined&&(p.doj||"").startsWith(rcToday().slice(0,7))))],[fmt(r.offers??0),"Offers to date",""],[fmt(r.joins??0),"Joined to date",rcJoinSub(C,P.mine.filter(p=>p.joined))],[d(r.offerTat),"Avg offer TAT","Req date to offer"],[d(r.joinTat),"Avg joining TAT","Req date to joining"]]
     .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(ym=>[()=>rcOpenFull(`${x.name}: open roles`,x.roles.filter(r=>!r.done)),()=>openList(`Offers in ${month}`,P.mine.filter(p=>(p.offerDate||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList(`Joined in ${month}`,P.mine.filter(p=>p.joined&&(p.doj||"").startsWith(ym)),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offers to date",P.mine,{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Joined to date",P.mine.filter(p=>p.joined),{cols:[["Candidate","name"],["Role","role"],["Stage","stage"],["Offer date","offerDate"],["Joining","doj"]]}),()=>openList("Offer TAT",P.mine.filter(p=>p.offerTat!=null).map(p=>({name:p.name,role:p.role,n:p.offerTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]}),()=>openList("Joining TAT",P.mine.filter(p=>p.joinTat!=null).map(p=>({name:p.name,role:p.role,n:p.joinTat})),{cols:[["Candidate","name"],["Role","role"],["Days","n"]]})])(rcToday().slice(0,7))[i])));
   const fmax=Math.max(1,...P.funnel.map(f=>f[1])); const fBox=el("div");
   hbars(fBox,P.funnel.map(([l,v],i)=>({label:l,value:v,color:"var(--accent)",title:i?`${l}: ${v} (${P.funnel[i-1][1]?Math.round(v/P.funnel[i-1][1]*100):0}% of ${P.funnel[i-1][0].toLowerCase()})`:`${l}: ${v}`})));
@@ -3572,7 +3572,7 @@ function rcReportHTML(C,{email=false,ym=""}={}){
   let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:${INK};max-width:980px">`;
   h+=`<div style="font-size:22px;font-weight:700;margin:0 0 2px">Recruiter performance report</div><div style="font-size:13px;color:${MUTED};margin-bottom:14px">${esc(today)} · Source: ${esc(S.ta.fileName||"TA Team Hiring Tracker")}</div>`;
   h+=`<div style="font-size:14px;line-height:1.5;background:#F7F8FC;border-left:4px solid ${BLUE};padding:10px 14px;margin-bottom:16px"><b>${pl(K.offersM,"offer")} and ${n(K.joinsM)} joined in ${esc(month)}</b> (${n(K.offers)} offers and ${n(K.joins)} joined to date). ${pl(openR.length,"role")} open, ${risk.length?`<b style="color:${RED}">${n(risk.length)} at risk</b>`:"none at risk"}.${lead}</div>`;
-  h+=`<table style="border-collapse:collapse;width:100%;margin-bottom:16px"><tr>${card(n(openR.length),"Open roles",`${n(openR.reduce((a,r)=>a+r.positions,0))} positions`,"open")}${card(n(K.offersM),`Offers in ${month}`,`${n(K.offers)} to date`,"offers")}${card(n(K.joinsM),`Joined in ${month}`,`${n(K.joins)} to date`,"joins")}</tr><tr>${card(n(risk.length),"Roles at risk","Red health or past target","risk")}${card(d(K.offerTat),"Avg offer TAT","Req date to offer")}${card(d(K.joinTat),"Avg joining TAT","Req date to joining")}</tr></table>`;
+  h+=`<table style="border-collapse:collapse;width:100%;margin-bottom:16px"><tr>${card(n(openR.length),"Open roles",`${n(openR.reduce((a,r)=>a+r.positions,0))} positions`,"open")}${card(n(K.offersM),`Offers in ${month}`,`${n(K.offers)} to date`,"offers")}${card(n(K.joinsM),`Joined in ${month}`,`${rcJoinSub(C,K.people.filter(p=>p.joined&&(p.doj||"").startsWith(K.ym)))}`,"joins")}</tr><tr>${card(n(risk.length),"Roles at risk","Red health or past target","risk")}${card(d(K.offerTat),"Avg offer TAT","Req date to offer")}${card(d(K.joinTat),"Avg joining TAT","Req date to joining")}</tr></table>`;
   h+=row2(panel("Where roles stand",`All ${pl(stTot,"role")} in the tracker, by status`,statusInner),panel("Hiring funnel","Team totals from the tracker; % = share of the step before",funnel));
   h+=row2(panel(`Joined in ${esc(month)}`,"By recruiter, most first",closures),panel("Open roles per recruiter",`Quota: ${Q} open roles each`,load));
   { const SC={"Bench":"#E0A100","TA team":BLUE,"Vendor":"#8B5CF6","Referral":"#0E8A68","":"#B8BED3"}, cnt=k=>K.hiresM.filter(p=>(p.src||"")===k).length, sMax=Math.max(1,...[...RC_SRC,""].map(cnt));
@@ -4390,6 +4390,7 @@ function kpiEl(v,l,sb,act,color){
 const OL_COLS=[["Name","name"],["Role","role"],["Role","title"],["Recruiter","recruiter"],["Portfolio","portfolio"],["Account","account"],["Stream","igStream"],["Location","location"],["Positions","positions"],["Status","status"],["Stage","stage"],["Source","source"],["Via","via"],["Date","date"],["Closed","closed"],["People","people"],["Count","n"]];
 // Billable / Non-billable from the TA tracker's "Billable / Non-Billable" column
 const rcBill=r=>{ const t=String(r.billable||"").toLowerCase(); return /non/.test(t)?"Non-billable":/bill|partial/.test(t)?"Billable":"Not marked"; };
+const rcJoinSub=(C,people)=>{ const rb=new Map(C.roles.map(r=>[r.key,r])), c=k=>people.filter(p=>rcBill(rb.get(p.role)||{})===k).length, b=c("Billable"), n=c("Non-billable"), u=people.length-b-n; return `${fmt(b)} billable · ${fmt(n)} non-billable${u?` · ${fmt(u)} not marked`:""}`; };
 const rcBillSub=roles=>{ const c=k=>roles.filter(r=>rcBill(r)===k).length, b=c("Billable"), n=c("Non-billable"), u=roles.length-b-n; return `${fmt(b)} billable · ${fmt(n)} non-billable${u?` · ${fmt(u)} not marked`:""}`; };
 function rcOpenFull(title,roles){
   const rows=roles.slice().sort((a,b)=>rcBill(a).localeCompare(rcBill(b))||(b.tat??0)-(a.tat??0)).map(r=>({title:r.title,account:r.account,recruiter:r.recruiter,bill:rcBill(r),positions:r.positions||1,posted:r.posted?rcFmt(r.posted):"",tat:r.tat??"",status:r.status}));
@@ -4649,7 +4650,9 @@ const njName=n=>String(n||"").toLowerCase().replace(/[^a-z]/g,"");
 function njCandidates(){
   const C=rcCompute(); if(!C) return [];
   const K=rcClosure(C), today=rcToday(), from=new Date(Date.now()-NJ_DAYS*864e5).toISOString().slice(0,10), roleBy=new Map(C.roles.map(r=>[r.key,r]));
-  return K.people.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}));
+  // AIONOS hires only: client and partner hires are not added to the People directory
+  return K.people.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}))
+    .filter(({p,r})=>/aionos/i.test(r.account||p.account||""));
 }
 function njRecord({p,r}){
   const bill=String(r.billable||"").trim().toLowerCase(), emp=String(p.empId||"").trim();
@@ -4705,6 +4708,23 @@ async function saveRecords(recs, mode, onProgress){
   try{ const m=S.db.doc("app/meta"); await m.set({lastWriteAt:new Date().toISOString(), lastWriteCount:recs.length, lastWriteMode:mode}); }catch(_){}
 }
 // Removes many people at once: one write per shard instead of one per person
+// New joiners added from the TA tracker: review in full screen and remove the ones that shouldn't be there
+function njReview(){
+  const d=$("#drawer"), L=S.emps.filter(e=>e.source==="TA tracker").sort((a,b)=>String(b.joinedOn||"").localeCompare(String(a.joinedOn||"")));
+  const isAio=e=>/aionos/i.test(e.client||""), other=L.filter(e=>!isAio(e)), can=S.canWrite&&!S.viewer;
+  const del=async(list,what)=>{ if(!list.length||!confirm(`Remove ${what} from the People directory?\n\n${list.slice(0,15).map(e=>`${e.name} (${e.client||"no account"})`).join("\n")}${list.length>15?`\n…and ${list.length-15} more`:""}`)) return;
+    try{ await removeRecords(list.map(e=>e._key)); S.emps=S.emps.filter(e=>!list.includes(e)); toast(`Removed ${list.length}.`); njReview(); }catch(err){ toast(writeErr(err)); } };
+  const tb=el("tbody",null,...L.map(e=>el("tr",null,el("td",{class:"who"},el("b",null,e.name),el("span",null,e.designation||"")),el("td",null,e.provisional?"Waiting for Employee ID":e.id),
+    el("td",null,e.client||"—",isAio(e)?null:el("span",{class:"rc-pill rc-red",style:"margin-left:6px;font-size:11px"},"Not AIONOS")),el("td",null,e.joinedOn?rcFmt(e.joinedOn):"—"),el("td",null,e.status||""),
+    el("td",null,can?el("button",{class:"btn ghost",style:"padding:4px 10px",onclick:()=>del([e],e.name)},"Remove"):null))));
+  d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,"New joiners"),el("p",null,`${fmt(L.length)} added from the TA tracker · ${fmt(L.length-other.length)} AIONOS · ${fmt(other.length)} client / partner`)),
+    el("div",{class:"dr-body"},L.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...["Name","Employee ID","Account","Joined on","Status",""].map(h=>el("th",{class:"nosort"},h)))),tb)):el("p",{class:"hint"},"No new joiners from the TA tracker.")),
+    el("div",{class:"dr-foot"},can&&other.length?el("button",{class:"btn",onclick:()=>del(other,`${other.length} client / partner joiner${other.length===1?"":"s"}`)},`Remove non-AIONOS (${other.length})`):null,
+      can&&L.length?el("button",{class:"btn primary",onclick:()=>del(L,`all ${L.length} people added from the TA tracker`)},`Remove all (${L.length})`):null,
+      L.length?el("button",{class:"btn",onclick:()=>saveXlsx(L.map(e=>({"Name":e.name,"Employee ID":e.provisional?"":e.id,"Account":e.client||"","Designation":e.designation||"","Joined on":e.joinedOn||"","Status":e.status||""})),"new-joiners.xlsx","New joiners")},"Export to Excel"):null,
+      el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  d.classList.add("full","on"); $("#scrim").classList.add("on");
+}
 async function removeRecords(keys){
   if(!keys.length) return;
   if(S.demoOn){ const g=new Set(keys); S.demo=S.demo.filter(e=>!g.has(e._key)); refreshAll(); return; }
@@ -4834,6 +4854,7 @@ async function saveXlsx(rows, filename, sheet="Employees"){
 }
 $("#dl-template").addEventListener("click",()=>{ const o={}; FIELDS.forEach(f=>o[f.label]=""); Object.assign(o,{"Employee ID":"AIO1001","Full name":"Example Person","Email":"example@aionos.ai","Designation":"Senior Consultant","Grade / band":"B2","Department / practice":"Digital Engineering","Entity":"AIONOS","Location":"Gurugram","Region":"India","Experience (yrs)":6,"Skills (comma separated)":"Azure, Terraform, Kubernetes, DevOps","Billing status":"Billable","Allocation %":100,"Current project":"Cloud migration","Client / account":"IndiGo","Project end / roll-off":"2026-12-31","On bench since":"","Reporting manager":"Manager name","Notes":""}); saveXlsx([o],"aionos-rmg-template.xlsx"); });
 $("#dl-all").addEventListener("click",()=>saveXlsx(rowsForExport(sortList(S.emps,"name",1)),"aionos-rmg-all.xlsx"));
+$("#dir-nj").addEventListener("click",()=>njReview());
 $("#dir-export").addEventListener("click",()=>saveXlsx(rowsForExport(sortList(applyFilters(S.emps,getDirFilters()),S.dir.sort,S.dir.dirn)),"aionos-rmg-filtered.xlsx"));
 $("#bn-export").addEventListener("click",()=>saveXlsx(rowsForExport(benchList(S.bnTab)),`aionos-rmg-${S.bnTab}.xlsx`));
 
@@ -5586,7 +5607,7 @@ async function startData(){
   setInterval(()=>ldPublish(false),300e3); setTimeout(()=>ldPublish(false),40e3);
   ledgerDb.doc("app/nudges").onSnapshot(s=>{ S.nudge=s.exists?s.data():null; if(S.tab==="recruit"&&(S.rc.view==="nudges"||S.rc.igView==="nudges")&&!document.activeElement?.closest?.(".nd-row,.nd-set")) renderRecruit(); },()=>{});
   setInterval(()=>nudgePublish(false),600e3); setTimeout(()=>nudgePublish(false),50e3);
-  setInterval(joinerSync,600e3); setTimeout(joinerSync,20e3);
+  // TA tracker joiners are no longer added to the People directory (it comes from the employee master only)
   ledgerDb.doc("app/viewers").onSnapshot(s=>{ const d=s.exists?s.data():null; S.viewers=(d&&Array.isArray(d.emails))?d.emails.map(x=>String(x).toLowerCase()):[]; if(S.tab==="leader") renderLeader(); },()=>{});
   ledgerDb.doc("app/linked-files").onSnapshot(s=>{ const d=s.exists?s.data():null; S.lf=(d&&d.files)||{}; if(S.tab==="manage") renderLinkedFiles(); },()=>{});
   ledgerDb.doc("demand/links").onSnapshot(s=>{ const d=s.exists?s.data():null; S.dmLinks=(d&&Array.isArray(d.links))?d.links:[]; if(S.tab==="demand") renderDemand(); },()=>{});
@@ -5601,7 +5622,7 @@ async function startData(){
   ledgerDb.doc("app/report-mail").onSnapshot(s=>{ S.mail=s.exists?s.data():null; if(S.tab==="recruit"&&S.rc.view==="report") renderRecruit(); },()=>{});
   ledgerDb.doc("kudos/wall").onSnapshot(s=>{ S.kudos=s.exists?(s.data()||{}):{}; kdCount(); if(S.tab==="kudos") renderKudos(); },()=>{});
   ledgerDb.doc("app/inbox-done").onSnapshot(s=>{ const d=s.exists?s.data():null; S.inboxDone=(d&&d.items)||{}; if(S.tab==="home") renderHome(); },()=>{});
-  ledgerDb.doc("ta/latest").onSnapshot(s=>{ S.ta=s.exists?s.data():null; setTimeout(joinerSync,3000); if(S.tab==="home") renderHome(); if(S.tab==="recruit") renderRecruit(); if(S.tab==="leader") renderLeader(); },()=>{});
+  ledgerDb.doc("ta/latest").onSnapshot(s=>{ S.ta=s.exists?s.data():null; if(S.tab==="home") renderHome(); if(S.tab==="recruit") renderRecruit(); if(S.tab==="leader") renderLeader(); },()=>{});
   ledgerDb.doc("ta/indigo").onSnapshot(s=>{ S.taIg=s.exists?s.data():null; if(S.tab==="home") renderHome(); if(S.tab==="recruit") renderRecruit(); },()=>{});
   ledgerDb.doc("app/report-mail-leader").onSnapshot(s=>{ S.mailLd=s.exists?s.data():null; if(S.tab==="leader") renderLeader(); },()=>{});
   ledgerDb.doc("app/report-mail-indigo").onSnapshot(s=>{ S.mailIg=s.exists?s.data():null; if(S.tab==="recruit"&&S.rc.team==="ig") renderRecruit(); },()=>{});
