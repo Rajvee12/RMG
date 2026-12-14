@@ -2764,7 +2764,7 @@ function dmParseWb(wb,{pf="",defaultPf="",origin,tab=""}={}){
     if(c.joinDate){ const jd=rcDate(g("joinDate")); if(jd) it.joinDate=jd; else if(String(g("joinDate")).trim()) it.joinPending=true; } // e.g. "Immediate"
     if(!it.source&&String(g("source")).trim()){ it.source="Vendor"; if(!it.vendor) it.vendor=String(g("source")).trim(); } // a named firm (e.g. Edgematics)
     if(taRaw){ if(/fulfil/.test(rawSt)){ it.status="Closed"; it.stage="Joined"; } else if(/offer/.test(rawSt)){ it.status="Closed"; it.stage="Offered"; } }
-    if(it.vendor&&!it.source) it.source="Vendor"; if(it.status==="Closed"&&!it.closed) it.closed=rcToday();
+    if(it.vendor&&!it.source) it.source="Vendor"; if(it.status==="Closed"&&!it.closed) it.closed=it.joinDate||(c.joinDate?"":rcToday());
     const line=String(g("line")).trim();
     it.id=(line?portfolio+"|"+line:(portfolio+"|"+role+"|"+it.location+"|"+it.start+"|"+(it.empId||it.filledBy||""))).toLowerCase().replace(/[^a-z0-9|]+/g,"-");
     // a sheet that splits each line into Offered / Joined / Open: offered and joined count as closed, the rest as open
@@ -3243,6 +3243,8 @@ function rcDate(v){
   const t=String(v).trim(); let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(m){ let mo=+m[1], da=+m[2]; if(mo>12&&da<=12){ const x=mo; mo=da; da=x; } return `${m[3]}-${rcPad(mo)}-${rcPad(da)}`; }
   m=t.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[1]}-${m[2]}-${m[3]}`;
   m=t.match(/^(\d{1,2})[\s\-\/.]+([A-Za-z]{3,9})[\s\-\/.,]+(\d{2,4})$/); if(m){ const mo=RC_MON[m[2].toLowerCase().slice(0,4)]||RC_MON[m[2].toLowerCase().slice(0,3)]; if(mo){ const y=m[3].length===2?"20"+m[3]:m[3]; return `${y}-${rcPad(mo)}-${rcPad(m[1])}`; } }
+  // no year, e.g. "28th Sep", "15th Oct.", "14-Oct": the latest such date that isn't in the future
+  m=t.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.]+([A-Za-z]{3,9})\.?$/i); if(m){ const mo=RC_MON[m[2].toLowerCase().slice(0,4)]||RC_MON[m[2].toLowerCase().slice(0,3)]; if(mo&&+m[1]>=1&&+m[1]<=31){ const now=new Date(), y=now.getFullYear(), d=`${y}-${rcPad(mo)}-${rcPad(m[1])}`, td=`${y}-${rcPad(now.getMonth()+1)}-${rcPad(now.getDate())}`; return d<=td?d:`${y-1}-${rcPad(mo)}-${rcPad(m[1])}`; } }
   return "";
 }
 const rcNum=v=>{ const n=Number(String(v??"").replace(/[^0-9.\-]/g,"")); return isFinite(n)&&String(v??"").trim()!==""?n:0; };
