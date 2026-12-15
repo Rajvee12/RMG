@@ -3868,7 +3868,7 @@ function srcView(D,who,teamName,clearWho){
     tdy?el("div",{class:"panel",style:"margin-bottom:16px"},
       el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"},el("h3",{style:"margin:0 0 4px"},`Today's sourcing, ${rcFmt(today)}`),
         el("div",{style:"display:flex;gap:6px"},
-          el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>saveXlsx(todayRows().map(a=>({Date:today,Recruiter:a.recruiter,Role:a.role||"",Channel:a.channel,"Reach-outs":a.reach||0,Responses:a.resp||0,Interested:a.int||0,"Profiles shared":a.shared||0})),`Sourcing_${today}.xlsx`,"Sourcing today")},"Download Excel"),
+          el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>{ const w=el("div",{class:"rc-report",id:"rc-report",style:"position:absolute;left:-9999px"}); w.innerHTML=todayHTML(); document.body.append(w); window.print(); setTimeout(()=>w.remove(),500); }},"Download PDF"),
           S.canWrite?el("button",{class:"btn primary",style:"padding:5px 10px",onclick:()=>{ const ig=/indigo/i.test(teamName); mailReport(null,ig?S.mailIg:S.mail,`Sourcing report, ${new Date(today+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} (${teamName})`,todayHTML,false,"Sourcing report"); }},"Email report"):null)),
       el("p",{class:"hint",style:"margin:0 0 10px"},"Every row logged today in the Sourcing Activity tab."),
       M.length?T2(["Recruiter","Role","Channel","Reach-outs","Responses","Interested","Profiles shared"],todayRows().map(a=>[a.recruiter,a.role||"—",a.channel,fmt(a.reach||0),fmt(a.resp||0),fmt(a.int||0),fmt(a.shared||0)]),
