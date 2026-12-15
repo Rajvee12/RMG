@@ -3618,6 +3618,21 @@ function rcReportHTML(C,{email=false,ym=""}={}){
       h+=`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${th}>Candidate</th><th ${th}>Role</th><th ${th}>Account</th><th ${th}>Source</th><th ${th}>Stage</th><th ${th}>Offer date</th><th ${th}>Date of joining</th></tr>`+
         SS.map((p,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}>${esc(p.recruiter||"—")}</td><td ${td}><b>${esc(p.name)}</b></td><td ${td}>${esc(p.title||"")}</td><td ${td}>${esc(p.account||"")}</td><td ${td}>${p.src==="Referral"?"Referral":"Self-sourced"}</td><td ${td}>${p.joined?"Joined":"Offered"}</td><td ${td}>${esc(rcFmt(p.offerDate))}</td><td ${td}>${esc(rcFmt(p.doj))}</td></tr>`).join("")+`</table>`;
     } else h+=`<p style="font-size:13px;color:${MUTED}">No self-sourced or referral offers or joins in ${esc(month)}. Check the Source column in the TA tracker.</p>`; }
+  { const NK="Naukri", A=((S.ta&&S.ta.acts)||[]).filter(x=>x.channel===NK&&inYm(x.date,K.ym));
+    const NC=C.cands.filter(c=>c.recruiter&&srcChannel(c.source)===NK), ok=c=>!/declin|drop|reject|withdr|revok|back ?out|not join|no ?show/i.test(c.stage||"");
+    const names=[...new Set([...A.map(x=>x.recruiter),...NC.filter(c=>inYm(c.date,K.ym)||inYm(c.offerDate,K.ym)||inYm(c.doj,K.ym)).map(c=>c.recruiter)].filter(Boolean))];
+    const sm=(L,k)=>L.reduce((t,x)=>t+(Number(x[k])||0),0);
+    const R=names.map(nm=>{ const L=A.filter(x=>x.recruiter===nm), Cn=NC.filter(c=>c.recruiter===nm);
+        return {nm,reach:sm(L,"reach"),resp:sm(L,"resp"),int:sm(L,"int"),shared:sm(L,"shared"),added:Cn.filter(c=>inYm(c.date,K.ym)).length,
+          offers:Cn.filter(c=>ok(c)&&inYm(c.offerDate,K.ym)).length,joins:Cn.filter(c=>ok(c)&&/join/i.test(c.stage||"")&&inYm(c.doj,K.ym)).length}; })
+      .sort((x,y)=>y.reach-x.reach||y.shared-x.shared||y.added-x.added);
+    h+=H(`Naukri sourcing by recruiter — ${esc(month)}`);
+    if(R.length){ const t=k=>R.reduce((s2,r)=>s2+r[k],0);
+      h+=`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Response rate</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th><th ${thn}>Candidates added</th><th ${thn}>Offers</th><th ${thn}>Joined</th></tr>`+
+        R.map((r,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}><b>${esc(r.nm)}</b></td><td ${tdn}>${n(r.reach)}</td><td ${tdn}>${n(r.resp)}</td><td ${tdn}>${pct(r.resp,r.reach)}</td><td ${tdn}>${n(r.int)}</td><td ${tdn}>${n(r.shared)}</td><td ${tdn}>${n(r.added)}</td><td ${tdn}>${n(r.offers)}</td><td ${tdn}>${n(r.joins)}</td></tr>`).join("")+
+        `<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${n(t("reach"))}</b></td><td ${tdn}><b>${n(t("resp"))}</b></td><td ${tdn}><b>${pct(t("resp"),t("reach"))}</b></td><td ${tdn}><b>${n(t("int"))}</b></td><td ${tdn}><b>${n(t("shared"))}</b></td><td ${tdn}><b>${n(t("added"))}</b></td><td ${tdn}><b>${n(t("offers"))}</b></td><td ${tdn}><b>${n(t("joins"))}</b></td></tr></table>`+
+        `<p style="font-size:11.5px;color:#8A90AD;margin:6px 0 0">Reach-outs to profiles shared: Sourcing Activity tab, Channel = Naukri. Candidates, offers and joins: Candidate Pipeline, Source = Naukri.</p>`;
+    } else h+=`<p style="font-size:13px;color:${MUTED}">No Naukri sourcing logged in ${esc(month)}. Recruiters log it in the Sourcing Activity tab of the TA tracker (Channel = Naukri).</p>`; }
   h+=H("Needs action: roles due");
   if(K.dueRoles.length){ h+=`<table style="border-collapse:collapse;width:100%;margin-bottom:12px"><tr><th ${th}>Role</th><th ${th}>Account</th><th ${th}>Recruiter</th><th ${th}>Req date</th><th ${th}>Target date</th><th ${thn}>Days open</th><th ${th}>Status</th></tr>`;
     K.dueRoles.forEach(r=>{ h+=`<tr><td ${td}>${esc(r.title)}</td><td ${td}>${esc(r.account)}</td><td ${td}>${esc(r.recruiter)}</td><td ${td}>${esc(rcFmt(r.posted))}</td><td ${td}>${r.overdue?`<b style="color:${RED}">${esc(rcFmt(r.tdate))} (overdue)</b>`:esc(rcFmt(r.tdate))}</td><td ${tdn}>${r.tat??"—"}</td><td ${td}>${esc(r.status)}</td></tr>`; }); h+=`</table>`; }
