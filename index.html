@@ -3658,7 +3658,7 @@ async function rcSendReport(auto){
   const per=auto?"":rcPeriod();
   return mailReport("app/report-mail",S.mail,per?`Recruiter report, ${ymLabel(per)}`:`Recruiter report, ${new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}`,()=>rcReportHTML(C,{email:true,ym:per}),auto);
 }
-async function mailReport(doc,st0,subject,htmlFn,auto){
+async function mailReport(doc,st0,subject,htmlFn,auto,label){
   const st=st0||{}; const to=(st.to||[]).filter(Boolean);
   if(!to.length){ if(!auto) toast("Add your manager's email under Email settings first."); return; }
   try{
@@ -3669,7 +3669,7 @@ async function mailReport(doc,st0,subject,htmlFn,auto){
     if(j.error==="email_not_setup") throw new Error("Email isn't set up yet: add MAIL_FLOW_URL in Vercel (see 'How email is sent' under Email settings).");
     if(!r.ok) throw new Error(j.message||"The email service rejected the message.");
     if(doc) await S.db.doc(doc).update({lastSent:new Date().toISOString(),lastTo:to.join(", ")});
-    toast(`${doc?"Report":"Test email"} sent to ${to.join(", ")}.`);
+    toast(`${label||(doc?"Report":"Test email")} sent to ${to.join(", ")}.`);
   }catch(e){ toast(e.message==="signin"?"Sign in again to send email.":e.message||"Couldn't send the email."); }
 }
 function rcMailPanel(kind="ta"){
@@ -3843,6 +3843,22 @@ function srcView(D,who,teamName,clearWho){
   const wd=[]; for(let i=1;wd.length<2&&i<10;i++){ const d=new Date(); d.setDate(d.getDate()-i); if(![0,6].includes(d.getDay())) wd.push(isoLocal(d)); }
   const quiet=team.filter(n=>!A0.some(a=>a.recruiter===n&&(a.date===today||wd.includes(a.date))));
   const lastOf=n=>A0.filter(a=>a.recruiter===n).map(a=>a.date).filter(Boolean).sort().pop();
+  const notLogged=()=>(who?[who]:team).filter(n=>!M.some(a=>a.recruiter===n));
+  const todayRows=()=>M.slice().sort((x,y)=>String(x.recruiter).localeCompare(String(y.recruiter))||(y.reach||0)-(x.reach||0));
+  const todayHTML=()=>{ const th='style="text-align:left;padding:8px 10px;background:#1C2453;color:#fff;font-size:12px;border:1px solid #1C2453"', thn=th.replace("text-align:left","text-align:right"),
+      td='style="padding:7px 10px;border:1px solid #E1E5EF;font-size:13px;color:#1C2453"', tdn=td.replace('style="','style="text-align:right;');
+    const byR=new Map(); M.forEach(a=>{ const o=byR.get(a.recruiter)||{reach:0,resp:0,int:0,shared:0}; ["reach","resp","int","shared"].forEach(k=>o[k]+=Number(a[k])||0); byR.set(a.recruiter,o); });
+    const nl=notLogged(), H=t=>`<div style="font-size:16px;font-weight:700;color:#1C2453;margin:22px 0 8px">${t}</div>`;
+    let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:#1C2453;max-width:900px"><div style="font-size:20px;font-weight:700">Sourcing report: ${esc(teamName)}</div><div style="font-size:13px;color:#5B6386;margin:2px 0 14px">${esc(rcFmt(today))} · from the Sourcing Activity tab of the TA tracker</div>`;
+    h+=`<table style="border-collapse:collapse;margin-bottom:6px"><tr>${[["Reach-outs",T.reach],["Responses",T.resp],["Interested",T.int],["Profiles shared",T.shared]].map(([l,v])=>`<td style="padding:10px 18px;border:1px solid #E1E5EF;background:#F7F8FC"><div style="font-size:22px;font-weight:700">${fmt(v)}</div><div style="font-size:12px;color:#5B6386">${l}</div></td>`).join("")}</tr></table>`;
+    if(!M.length) return h+`<p style="font-size:13px;color:#5B6386">Nothing logged today.</p></div>`;
+    h+=H("By recruiter")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Response rate</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th></tr>`+
+      [...byR.entries()].sort((a,b)=>b[1].reach-a[1].reach).map(([n,o],i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}><b>${esc(n)}</b></td><td ${tdn}>${fmt(o.reach)}</td><td ${tdn}>${fmt(o.resp)}</td><td ${tdn}>${pct(o.resp,o.reach)}</td><td ${tdn}>${fmt(o.int)}</td><td ${tdn}>${fmt(o.shared)}</td></tr>`).join("")+
+      `<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${fmt(T.reach)}</b></td><td ${tdn}><b>${fmt(T.resp)}</b></td><td ${tdn}><b>${pct(T.resp,T.reach)}</b></td><td ${tdn}><b>${fmt(T.int)}</b></td><td ${tdn}><b>${fmt(T.shared)}</b></td></tr></table>`;
+    h+=H("Every row logged today")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${th}>Role</th><th ${th}>Channel</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th></tr>`+
+      todayRows().map((a,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}>${esc(a.recruiter)}</td><td ${td}>${esc(a.role||"—")}</td><td ${td}>${esc(a.channel)}</td><td ${tdn}>${fmt(a.reach||0)}</td><td ${tdn}>${fmt(a.resp||0)}</td><td ${tdn}>${fmt(a.int||0)}</td><td ${tdn}>${fmt(a.shared||0)}</td></tr>`).join("")+`</table>`;
+    if(nl.length) h+=`<p style="font-size:13px;margin-top:14px"><b>Not logged today:</b> ${nl.map(esc).join(", ")}</p>`;
+    return h+`</div>`; };
   const panels=[kp,
     quiet.length?el("div",{class:"panel",style:"margin:16px 0;border-left:4px solid var(--warn)"},el("b",null,`Not logged in the last 2 working days: `),quiet.map(n=>`${n}${lastOf(n)?` (last ${rcFmt(lastOf(n))})`:" (never)"}`).join(", ")):el("div",{style:"height:16px"}),
     el("div",{class:"grid-2",style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:16px"},
@@ -3851,9 +3867,13 @@ function srcView(D,who,teamName,clearWho){
     el("div",{class:"panel",style:"margin-bottom:16px"},el("h3",{style:"margin:0 0 4px"},"Channel funnel"),el("p",{class:"hint",style:"margin:0 0 10px"},`Reach-outs to joins by channel, ${pLab}. Candidates, offers and joins come from the Source column in Candidate Pipeline.`),
       chRows.length?T2(["Channel","Reach-outs","Responses","Response rate","Interested","Profiles shared","Candidates added","Offers","Joined"],chRows.map(r=>[r.ch,fmt(r.reach),fmt(r.resp),pct(r.resp,r.reach),fmt(r.int),fmt(r.shared),fmt(r.added),fmt(r.offers),fmt(r.joins)]),
         ["Total",fmt(T.reach),fmt(T.resp),pct(T.resp,T.reach),fmt(T.int),fmt(T.shared),fmt(added.length),fmt(offers.length),fmt(joins.length)]):el("p",{class:"hint"},"Nothing for this month yet.")),
-    tdy?el("div",{class:"panel",style:"margin-bottom:16px"},el("h3",{style:"margin:0 0 4px"},`Today's sourcing, ${rcFmt(today)}`),
-      el("p",{class:"hint",style:"margin:0 0 10px"},"Every row logged today in the Sourcing Activity tab."+(()=>{ const nl=(who?[who]:team).filter(n=>!M.some(a=>a.recruiter===n)); return nl.length?` Not logged today: ${nl.join(", ")}.`:" Everyone has logged today."; })()),
-      M.length?T2(["Recruiter","Role","Channel","Reach-outs","Responses","Interested","Profiles shared"],M.slice().sort((x,y)=>String(x.recruiter).localeCompare(String(y.recruiter))||(y.reach||0)-(x.reach||0)).map(a=>[a.recruiter,a.role||"—",a.channel,fmt(a.reach||0),fmt(a.resp||0),fmt(a.int||0),fmt(a.shared||0)]),
+    tdy?el("div",{class:"panel",style:"margin-bottom:16px"},
+      el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"},el("h3",{style:"margin:0 0 4px"},`Today's sourcing, ${rcFmt(today)}`),
+        el("div",{style:"display:flex;gap:6px"},
+          el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>saveXlsx(todayRows().map(a=>({Date:today,Recruiter:a.recruiter,Role:a.role||"",Channel:a.channel,"Reach-outs":a.reach||0,Responses:a.resp||0,Interested:a.int||0,"Profiles shared":a.shared||0})),`Sourcing_${today}.xlsx`,"Sourcing today")},"Download Excel"),
+          S.canWrite?el("button",{class:"btn primary",style:"padding:5px 10px",onclick:()=>{ const ig=/indigo/i.test(teamName); mailReport(null,ig?S.mailIg:S.mail,`Sourcing report, ${new Date(today+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} (${teamName})`,todayHTML,false,"Sourcing report"); }},"Email report"):null)),
+      el("p",{class:"hint",style:"margin:0 0 10px"},"Every row logged today in the Sourcing Activity tab."+(()=>{ const nl=notLogged(); return nl.length?` Not logged today: ${nl.join(", ")}.`:" Everyone has logged today."; })()),
+      M.length?T2(["Recruiter","Role","Channel","Reach-outs","Responses","Interested","Profiles shared"],todayRows().map(a=>[a.recruiter,a.role||"—",a.channel,fmt(a.reach||0),fmt(a.resp||0),fmt(a.int||0),fmt(a.shared||0)]),
         ["Total","","",fmt(T.reach),fmt(T.resp),fmt(T.int),fmt(T.shared)]):el("p",{class:"hint"},"Nothing logged yet today.")):null,
     chRecPanel,
     who?null:el("div",{class:"panel"},el("h3",{style:"margin:0 0 4px"},"By recruiter"),el("p",{class:"hint",style:"margin:0 0 10px"},`${pLab}. Click a recruiter card above to see only their sourcing.`),
