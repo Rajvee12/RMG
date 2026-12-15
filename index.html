@@ -3277,9 +3277,9 @@ function parseTA(wb){
     if(ph>=0){
       const PH=pa[ph].map(h=>String(h).trim().toLowerCase()); const pc=(...ns)=>{ for(const n of ns){ const i=PH.findIndex(h=>h===n||h.startsWith(n)); if(i>=0) return i; } return -1; };
       const iR=pc("role"), iN=pc("candidate"), iS=pc("stage"), iD=PH.findIndex(h=>h==="date"||h==="stage date"||h==="last updated"), iRm=pc("remarks","remark","comments"),
-            iO=pc("offer date","offered on","offer close","offer closed"), iJ=pc("date of joining","joining date","doj","joined on"), iE=pc("employee id","emp id","employee code","emp code"), iSrc=pc("source");
+            iO=pc("offer date","offered on","offer close","offer closed"), iJ=pc("date of joining","joining date","doj","joined on"), iE=pc("employee id","emp id","employee code","emp code"), iSrc=pc("source"), iRec=pc("recruiter","recruited by","sourced by");
       for(const r of pa.slice(ph+1)){ const role=String(r[iR]??"").trim(), name=String(r[iN]??"").trim(); if(!role||!name) continue;
-        cands.push({role,name,stage:String(r[iS]??"").trim()||"—",date:rcDate(iD>=0?r[iD]:r[3]),remarks:String(iRm>=0?r[iRm]:r[4]??"").trim(),offerDate:iO>=0?rcDate(r[iO]):"",doj:iJ>=0?rcDate(r[iJ]):"",empId:iE>=0?String(r[iE]??"").trim():"",source:iSrc>=0?String(r[iSrc]??"").trim():""}); }
+        cands.push({role,name,stage:String(r[iS]??"").trim()||"—",date:rcDate(iD>=0?r[iD]:r[3]),remarks:String(iRm>=0?r[iRm]:r[4]??"").trim(),offerDate:iO>=0?rcDate(r[iO]):"",doj:iJ>=0?rcDate(r[iJ]):"",empId:iE>=0?String(r[iE]??"").trim():"",source:iSrc>=0?String(r[iSrc]??"").trim():"",rec:iRec>=0?String(r[iRec]??"").trim():""}); }
     }
   }
   return {roles,cands,acts:parseSourcing(wb)};
@@ -3324,7 +3324,9 @@ function rcCompute(){
     const tat=r.posted? rcDays(r.posted, done&&r.closed? r.closed : today):null;
     const overTarget= !done && ((r.targetDate&&today>r.targetDate)||(r.targetDays&&tat!=null&&tat>r.targetDays));
     const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account}),benchHire:rcBenchAcct(r.account)}); byKey.set(r.key,o); return o; });
-  const cands=(ta.cands||[]).map(c=>{ const role=byKey.get(c.role); return Object.assign({},c,{recruiter:role?role.recruiter:"",account:role?role.account:(c.role.split("|")[1]||"").trim(),title:role?role.title:c.role.split("|")[0].trim()}); });
+  // a Recruiter column in Candidate Pipeline (when filled) says who actually closed this candidate; otherwise the role's recruiter
+  const recFix=v=>{ const t=String(v||"").trim(); if(!t) return ""; const lc=t.toLowerCase(); return recNames.find(n=>n.toLowerCase()===lc)||recNames.find(n=>n.toLowerCase().split(/\s+/)[0]===lc.split(/\s+/)[0])||t; };
+  const cands=(ta.cands||[]).map(c=>{ const role=byKey.get(c.role); return Object.assign({},c,{recruiter:recFix(c.rec)||(role?role.recruiter:""),account:role?role.account:(c.role.split("|")[1]||"").trim(),title:role?role.title:c.role.split("|")[0].trim()}); });
   const recs=new Map();
   roles.forEach(r=>{ if(!recs.has(r.recruiter)) recs.set(r.recruiter,{name:r.recruiter,roles:[],cands:[]}); recs.get(r.recruiter).roles.push(r); });
   cands.forEach(c=>{ if(c.recruiter&&recs.has(c.recruiter)) recs.get(c.recruiter).cands.push(c); });
@@ -3800,7 +3802,7 @@ function srcView(D,who,teamName,clearWho){
   const T2=(head,rows,foot)=>el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map((h,i)=>el("th",{class:"nosort"+(i?" num":"")},h)))),
     el("tbody",null,...rows.map(r=>el("tr",null,...r.map((v,i)=>el("td",{class:i?"num":null},i===0?el("b",null,String(v)):String(v))))),...(foot?[el("tr",null,...foot.map((v,i)=>el("td",{class:i?"num":null},el("b",null,String(v)))))]:[]))));
   // where candidates came from (Candidate Pipeline Source), same month
-  const cands=((D&&D.cands)||[]).filter(c=>!who||(D.roles||[]).some(r=>r.key===c.role&&r.recruiter===who));
+  const cands=((D&&D.cands)||[]).filter(c=>!who||(c.rec?c.rec.toLowerCase()===who.toLowerCase():(D.roles||[]).some(r=>r.key===c.role&&r.recruiter===who)));
   const inM=v=>(v||"").startsWith(ym), chOf=c=>srcChannel(c.source)||"Not set";
   const added=cands.filter(c=>inM(c.date)), offers=cands.filter(c=>inM(c.offerDate)||(/offer/i.test(c.stage)&&inM(c.date))), joins=cands.filter(c=>inM(c.doj)||(/join/i.test(c.stage)&&inM(c.date)));
   const chRows=[...SRC_CH,"Not set"].map(ch=>{ const L=M.filter(a=>a.channel===ch), n=f=>f.filter(c=>chOf(c)===ch).length;
@@ -3815,7 +3817,7 @@ function srcView(D,who,teamName,clearWho){
   // one channel (Naukri by default) per recruiter: sourcing from the Sourcing Activity tab + candidates/offers/joins from that channel
   const chList=SRC_CH.filter(ch=>M.some(a=>a.channel===ch)||cands.some(c=>chOf(c)===ch&&(inM(c.date)||inM(c.offerDate)||inM(c.doj))));
   const selCh=S.srcCh&&chList.includes(S.srcCh)?S.srcCh:"Naukri";
-  const recOf=c=>((D.roles||[]).find(r=>r.key===c.role)||{}).recruiter||"";
+  const recOf=c=>(c.rec||"").trim()||((D.roles||[]).find(r=>r.key===c.role)||{}).recruiter||"";
   const chNames=[...new Set([...M.filter(a=>a.channel===selCh).map(a=>a.recruiter),...[...added,...offers,...joins].filter(c=>chOf(c)===selCh).map(recOf)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const chRec=chNames.map(n=>{ const L=M.filter(a=>a.recruiter===n&&a.channel===selCh), k=f=>f.filter(c=>recOf(c)===n&&chOf(c)===selCh).length;
       return {n,reach:sum(L,"reach"),resp:sum(L,"resp"),int:sum(L,"int"),shared:sum(L,"shared"),days:new Set(L.map(a=>a.date)).size,added:k(added),offers:k(offers),joins:k(joins)}; })
