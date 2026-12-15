@@ -390,7 +390,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px;min-width:920px}
 .rc-report{background:#fff;color:#1a2233;border-radius:12px;padding:22px;border:1px solid var(--line);overflow-x:auto}
 .rc-quota{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
 .rc-quota input{width:64px}
-@media print{ body *{visibility:hidden} #rc-report, #rc-report *{visibility:visible} #rc-report{position:absolute;left:0;top:0;width:100%;border:0} }
+@media print{ body *{visibility:hidden} #rc-report, #rc-report *{visibility:visible;-webkit-print-color-adjust:exact;print-color-adjust:exact} #rc-report{position:absolute!important;left:0!important;top:0!important;width:100%!important;border:0} }
 #mic{padding:8px 11px}
 #mic.on{background:var(--bad);border-color:var(--bad);color:#fff;animation:micp 1.2s infinite}
 @keyframes micp{50%{opacity:.6}}
