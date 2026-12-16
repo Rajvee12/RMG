@@ -5796,7 +5796,7 @@ const WR_BG=["linear-gradient(160deg,#5B2EFF,#C02AFF 55%,#FF5A8A)","linear-gradi
 /* ===== Kudos Wall: thank a colleague in public ===== */
 // each kudos is its own top-level key in ledger_docs "kudos/wall", so two people posting at once never overwrite each other
 S.kudos={}; S.kd={f:"all",badge:"",pick:"team"};
-const KD_BADGES=[["team","Team player","#2F8F5B"],["beyond","Above & beyond","#D9531E"],["client","Client hero","#3F7FC9"],["mentor","Mentor","#8A6BC9"],["fix","Quick fix","#B7791F"],["hire","Great hire","#C2417A"]];
+const KD_BADGES=[["team","Team player","#2F8F5B"],["beyond","Above & beyond","#D9531E"],["client","Client hero","#3F7FC9"],["mentor","Mentor","#8A6BC9"],["fix","Quick fix","#B7791F"],["hire","Great hire","#C2417A"],["closure","Quick closure","#0E8A68"],["sourcing","Sourcing star","#2B5BF0"],["joiner","Offer to joining","#E0A100"]];
 const KD_REACT=["👏","❤️","🎉"];
 const kdBadge=k=>KD_BADGES.find(b=>b[0]===k)||KD_BADGES[0];
 function kdNameOf(email){ const e=String(email||"").toLowerCase(), p=S.emps.find(x=>String(x.email||"").toLowerCase()===e);
@@ -5857,9 +5857,10 @@ function renderKudos(){
     :el("div",{class:"panel"},el("p",{class:"hint",style:"margin:0"},"You can read the wall. Ask Kunal or Rajveer for Contributor access to post kudos."));
   setTimeout(syncMail,0);
   // filters
-  const inF=k=>(S.kd.f==="month"?String(k.at).startsWith(ym):S.kd.f==="mine"?(k.from===me):S.kd.f==="me"?(k.toEmail===me||(k.to&&k.to===kdNameOf(me))):true)&&(!S.kd.badge||k.badge===S.kd.badge);
+  const recSet=new Set([...((rcCompute()||{}).list||[]).map(x=>x.name),...((igCompute()||{}).names||[])].filter(Boolean));
+  const inF=k=>(S.kd.f==="rec"?recSet.has(k.to):S.kd.f==="month"?String(k.at).startsWith(ym):S.kd.f==="mine"?(k.from===me):S.kd.f==="me"?(k.toEmail===me||(k.to&&k.to===kdNameOf(me))):true)&&(!S.kd.badge||k.badge===S.kd.badge);
   const list=all.filter(inF);
-  const seg=el("div",{class:"seg-ctl",style:"margin:0"},...[["all","All"],["month","This month"],["me","For me"],["mine","Given by me"]].map(([k,l])=>el("button",{"aria-pressed":String(S.kd.f===k),onclick:()=>{ S.kd.f=k; renderKudos(); }},l)));
+  const seg=el("div",{class:"seg-ctl",style:"margin:0"},...[["all","All"],["rec","Recruiters"],["month","This month"],["me","For me"],["mine","Given by me"]].map(([k,l])=>el("button",{"aria-pressed":String(S.kd.f===k),onclick:()=>{ S.kd.f=k; renderKudos(); }},l)));
   const bsel=el("select",{class:"inp",style:"width:auto",id:"kd-bf","aria-label":"Badge filter",onchange:e=>{ S.kd.badge=e.target.value; renderKudos(); }},el("option",{value:""},"All badges"),...KD_BADGES.map(([k,l])=>el("option",{value:k,selected:S.kd.badge===k},l)));
   // cards
   const card=k=>{ const [,bl,bc]=kdBadge(k.badge), mineK=k.from&&k.from===me, admin=typeof AI_ADMINS!=="undefined"&&AI_ADMINS.includes(me);
@@ -5884,7 +5885,19 @@ function renderKudos(){
     el("div",{class:"panel"},el("h3",{style:"margin:0 0 10px"},"Most generous"),
       givers.length?el("ol",{class:"kd-rank"},...givers.map(([n,c],i)=>el("li",null,el("span",{class:"kd-medal"},String(i+1)),el("span",{class:"kd-rn"},n),el("b",null,String(c))))):el("p",{class:"hint",style:"margin:0"},"Nobody yet. Start it off.")),
     byB.length?el("div",{class:"panel"},el("h3",{style:"margin:0 0 10px"},"Badges this month"),el("div",{class:"kd-badges"},...byB.map(([k,c])=>{ const [,l,col]=kdBadge(k); return el("span",{class:"kd-chip on",style:`--c:${col};cursor:default`},`${l} · ${c}`); }))):null);
-  box.replaceChildren(el("div",{class:"kd-layout"},el("div",{class:"kd-main"},composer,el("div",{class:"kd-filters"},seg,bsel),wall),side));
+  // recruiter wins: joins in the last 30 days from the TA trackers, each with a one-click thank-you
+  const wins=[]; try{ const since=isoLocal(new Date(Date.now()-30*864e5)), now=new Date(), yms=[now.toISOString().slice(0,7),new Date(now.getFullYear(),now.getMonth()-1,15).toISOString().slice(0,7)];
+    const C=rcCompute(); if(C){ const seen=new Set(); yms.forEach(y=>rcClosure(C,y).people.forEach(p=>{ const k=p.name+"|"+p.role; if(p.joined&&p.doj&&p.doj>=since&&p.recruiter&&!seen.has(k)){ seen.add(k); wins.push({rec:p.recruiter,what:`${p.name} joined as ${p.title}${p.account?` (${p.account})`:""}`,d:p.doj}); } })); }
+    const G=igCompute(); if(G){ const seen=new Set(); yms.forEach(y=>{ const X=igStats(G,y); (X&&X.joinedM||[]).forEach(r=>{ const d=r.closed||r.doj||""; const k=r.title+"|"+r.recruiter+"|"+d; if(r.recruiter&&!seen.has(k)&&(!d||d>=since)){ seen.add(k); wins.push({rec:r.recruiter,what:`closed ${r.title} for IndiGo`,d}); } }); }); }
+  }catch(_){}
+  wins.sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+  const thanked=w=>all.some(k=>k.to===w.rec&&k.msg.includes(w.what.split(" joined")[0]));
+  const winsPanel=wins.length?el("div",{class:"panel",style:"margin-bottom:14px"},
+    el("h3",{style:"margin:0 0 4px"},"🎉 Recruiter wins, last 30 days"),el("p",{class:"hint",style:"margin:0 0 10px"},"Every joining from the TA trackers. Click Say thanks to post kudos for the recruiter."),
+    el("div",{style:"display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto"},...wins.slice(0,60).map(w=>el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)"},
+      el("div",null,el("b",null,w.rec),el("span",null," · "+w.what),w.d?el("span",{class:"hint",style:"margin:0 0 0 6px"},rcFmt(w.d)):null),
+      thanked(w)?el("span",{class:"hint",style:"margin:0;white-space:nowrap"},"Thanked ✓"):can?el("button",{class:"btn ghost",style:"padding:4px 10px;white-space:nowrap",onclick:()=>{ S.kd.to=String(w.rec).trim(); S.kd.pick="closure"; S.kd.msg=`Great work: ${w.what}. Thank you!`.slice(0,280); renderKudos(); const m=$("#kd-msg"); if(m){ m.scrollIntoView({behavior:"smooth",block:"center"}); m.focus(); } }},"Say thanks"):null)))):null;
+  box.replaceChildren(el("div",{class:"kd-layout"},el("div",{class:"kd-main"},winsPanel,composer,el("div",{class:"kd-filters"},seg,bsel),wall),side));
 }
 
 function wrData(ym){
