@@ -3291,13 +3291,13 @@ function parseSourcing(wb){
   const hi=aoa.slice(0,15).findIndex(r=>{ const t=r.map(x=>String(x).toLowerCase()); return t.some(x=>x.includes("recruiter"))&&t.some(x=>x.includes("channel")); });
   if(hi<0) return [];
   const H=aoa[hi].map(h=>String(h).trim().toLowerCase()), f=re=>H.findIndex(h=>re.test(h));
-  const C={date:f(/^date/),rec:f(/recruiter/),role:f(/^role/),ch:f(/channel|source/),reach:f(/reach/),resp:f(/respon/),int:f(/interest/),shared:f(/profile|shared/)};
+  const C={date:f(/^date/),rec:f(/recruiter/),role:f(/^role/),ch:f(/channel|source/),reach:f(/reach/),resp:f(/respon/),int:f(/interest/),shared:f(/profile|shared/),sl:f(/^(?!.*%).*shortlist/)};
   const out=[];
   for(const r of aoa.slice(hi+1)){
     const g=k=>C[k]>=0?r[C[k]]:"", rec=rcName(g("rec")), date=rcDate(g("date"));
-    const reach=rcNum(g("reach")), resp=rcNum(g("resp")), int=rcNum(g("int")), shared=rcNum(g("shared"));
-    if(!rec||!(reach||resp||int||shared)) continue;
-    out.push({date,recruiter:rec,role:String(g("role")).trim(),channel:srcChannel(g("ch"))||"Other",reach,resp,int,shared});
+    const reach=rcNum(g("reach")), resp=rcNum(g("resp")), int=rcNum(g("int")), shared=rcNum(g("shared")), sl=rcNum(g("sl"));
+    if(!rec||!(reach||resp||int||shared||sl)) continue;
+    out.push({date,recruiter:rec,role:String(g("role")).trim(),channel:srcChannel(g("ch"))||"Other",reach,resp,int,shared,sl});
   }
   return out;
 }
@@ -3789,14 +3789,14 @@ function srcView(D,who,teamName,clearWho){
   const mLabel=v=>new Date(v+"-01T00:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"});
   const tdy=!!S.srcToday, M=acts.filter(a=>tdy?a.date===today:(a.date||"").startsWith(ym)), pLab=tdy?`Today, ${rcFmt(today)}`:mLabel(ym);
   const sum=(L,k)=>L.reduce((t,a)=>t+(a[k]||0),0), pct=(a,b)=>b?Math.round(a/b*100)+"%":"—";
-  const T={reach:sum(M,"reach"),resp:sum(M,"resp"),int:sum(M,"int"),shared:sum(M,"shared")};
+  const T={reach:sum(M,"reach"),resp:sum(M,"resp"),int:sum(M,"int"),shared:sum(M,"shared"),sl:sum(M,"sl")};
   const pick=el("select",{class:"inp",style:"width:auto",onchange:e=>{ S.month=e.target.value; S.srcToday=false; renderRecruit(); }},...months.map(v=>el("option",{value:v,selected:v===ym},v===today.slice(0,7)?`${mLabel(v)} (this month)`:mLabel(v))));
   const todayBtn=el("button",{class:"btn"+(tdy?"":" ghost"),onclick:()=>{ S.srcToday=!tdy; renderRecruit(); }},tdy?"Today ✓":"Today");
   const bar=el("div",{class:"pf-head"},who?el("button",{class:"btn ghost",onclick:clearWho},`← All ${teamName} recruiters`):null,
     todayBtn,
     el("p",{class:"hint",style:"margin:0;flex:1 1 260px;min-width:0"},`${who?who+"'s":teamName} sourcing from the Sourcing Activity tab in the tracker. Recruiters add one row per role per day: channel, reach-outs, responses, interested and profiles shared.`));
   if(!A0.length) return el("div",null,bar,el("div",{class:"panel"},emptyState("No sourcing activity yet",el("p",{class:"hint",style:"margin-top:8px"},"Nothing has been read from a Sourcing Activity tab yet. Once recruiters add rows there and the tracker is saved, this fills in within 10 minutes. The tab needs the headings Date, Recruiter, Role, Channel, Reach-outs, Responses, Interested, Profiles shared."))));
-  const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(5,minmax(0,1fr))"});
+  const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
   const days=new Set(M.map(a=>a.recruiter+"|"+a.date)).size, recs=new Set(M.map(a=>a.recruiter)).size;
   [[fmt(T.reach),"Reach-outs",`${pLab}`],[fmt(T.resp),"Responses",`${pct(T.resp,T.reach)} response rate`],[fmt(T.int),"Interested",`${pct(T.int,T.resp)} of responses`],[fmt(T.shared),"Profiles shared",`${pct(T.shared,T.reach)} of reach-outs`],[fmt(days),"Days logged",`${recs} recruiter${recs===1?"":"s"}`]]
     .forEach((t,i)=>kp.append(kpiEl(t[0],t[1],t[2],(by=>[by("reach","Reach-outs"),by("resp","Responses"),by("int","Interested"),by("shared","Profiles shared"),by("","Rows logged")])((k,lb)=>()=>{ const m=new Map(); M.forEach(a=>m.set(a.recruiter,(m.get(a.recruiter)||0)+(k?Number(a[k])||0:1))); openList(lb,[...m.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],[lb,"n"]]}); })[i])));
@@ -3805,6 +3805,9 @@ function srcView(D,who,teamName,clearWho){
   // where candidates came from (Candidate Pipeline Source), same month
   const cands=((D&&D.cands)||[]).filter(c=>!who||(c.rec?c.rec.toLowerCase()===who.toLowerCase():(D.roles||[]).some(r=>r.key===c.role&&r.recruiter===who)));
   const inM=v=>tdy?v===today:(v||"").startsWith(ym), chOf=c=>srcChannel(c.source)||"Not set";
+  // shortlisted by the hiring manager: typed by the recruiter in the Sourcing Activity tab (Shortlisted column)
+  const rk=v=>String(v||"").toLowerCase().split("|").map(x=>x.replace(/\s+/g," ").trim()).filter((x,i,A)=>x&&x!==A[i-1]).join(" | ");
+  kp.append(kpiEl(fmt(T.sl),"Shortlisted by hiring manager",`${pct(T.sl,T.shared)} of profiles shared`,()=>{ const m=new Map(); M.forEach(a=>m.set(a.recruiter,(m.get(a.recruiter)||0)+(Number(a.sl)||0))); openList("Shortlisted by hiring manager",[...m.entries()].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n),{cols:[["Recruiter","name"],["Shortlisted","n"]]}); }));
   const added=cands.filter(c=>inM(c.date)), offers=cands.filter(c=>inM(c.offerDate)||(/offer/i.test(c.stage)&&inM(c.date))), joins=cands.filter(c=>inM(c.doj)||(/join/i.test(c.stage)&&inM(c.date)));
   const chRows=[...SRC_CH,"Not set"].map(ch=>{ const L=M.filter(a=>a.channel===ch), n=f=>f.filter(c=>chOf(c)===ch).length;
       return {ch,reach:sum(L,"reach"),resp:sum(L,"resp"),int:sum(L,"int"),shared:sum(L,"shared"),added:n(added),offers:n(offers),joins:n(joins)}; })
@@ -3813,7 +3816,7 @@ function srcView(D,who,teamName,clearWho){
   const recNames=[...new Set(M.map(a=>a.recruiter))].sort((a,b)=>a.localeCompare(b));
   const recRows=recNames.map(n=>{ const L=M.filter(a=>a.recruiter===n), top=countBy(L,a=>a.channel).map(([c])=>c)[0]||"—", byCh={}; L.forEach(a=>byCh[a.channel]=(byCh[a.channel]||0)+a.reach);
       const best=Object.entries(byCh).sort((a,b)=>b[1]-a[1])[0]; const last=L.map(a=>a.date).filter(Boolean).sort().pop()||"";
-      return [n,fmt(sum(L,"reach")),fmt(sum(L,"resp")),pct(sum(L,"resp"),sum(L,"reach")),fmt(sum(L,"int")),fmt(sum(L,"shared")),String(new Set(L.map(a=>a.date)).size),best?best[0]:top,rcFmt(last)]; })
+      return [n,fmt(sum(L,"reach")),fmt(sum(L,"resp")),pct(sum(L,"resp"),sum(L,"reach")),fmt(sum(L,"int")),fmt(sum(L,"shared")),fmt(sum(L,"sl")),String(new Set(L.map(a=>a.date)).size),best?best[0]:top,rcFmt(last)]; })
     .sort((a,b)=>Number(String(b[1]).replace(/,/g,""))-Number(String(a[1]).replace(/,/g,"")));
   // one channel (Naukri by default) per recruiter: sourcing from the Sourcing Activity tab + candidates/offers/joins from that channel
   const chList=SRC_CH.filter(ch=>M.some(a=>a.channel===ch)||cands.some(c=>chOf(c)===ch&&(inM(c.date)||inM(c.offerDate)||inM(c.doj))));
@@ -3821,15 +3824,23 @@ function srcView(D,who,teamName,clearWho){
   const recOf=c=>(c.rec||"").trim()||((D.roles||[]).find(r=>r.key===c.role)||{}).recruiter||"";
   const chNames=[...new Set([...M.filter(a=>a.channel===selCh).map(a=>a.recruiter),...[...added,...offers,...joins].filter(c=>chOf(c)===selCh).map(recOf)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const chRec=chNames.map(n=>{ const L=M.filter(a=>a.recruiter===n&&a.channel===selCh), k=f=>f.filter(c=>recOf(c)===n&&chOf(c)===selCh).length;
-      return {n,reach:sum(L,"reach"),resp:sum(L,"resp"),int:sum(L,"int"),shared:sum(L,"shared"),days:new Set(L.map(a=>a.date)).size,added:k(added),offers:k(offers),joins:k(joins)}; })
+      return {n,reach:sum(L,"reach"),resp:sum(L,"resp"),int:sum(L,"int"),shared:sum(L,"shared"),sl:sum(L,"sl"),days:new Set(L.map(a=>a.date)).size,added:k(added),offers:k(offers),joins:k(joins)}; })
     .sort((a,b)=>b.reach-a.reach||b.shared-a.shared||b.added-a.added);
-  const cT=["reach","resp","int","shared","added","offers","joins"].reduce((o,k)=>(o[k]=chRec.reduce((t,r)=>t+r[k],0),o),{});
+  const cT=["reach","resp","int","shared","sl","added","offers","joins"].reduce((o,k)=>(o[k]=chRec.reduce((t,r)=>t+r[k],0),o),{});
+  const roleMap=new Map(), roleOf=k=>{ if(!roleMap.has(k)) roleMap.set(k,{role:"",recs:new Set(),reach:0,resp:0,int:0,shared:0,sl:0}); return roleMap.get(k); };
+  M.forEach(a=>{ if(!a.role) return; const o=roleOf(rk(a.role)); o.role=o.role||a.role; if(a.recruiter) o.recs.add(a.recruiter); ["reach","resp","int","shared","sl"].forEach(k=>o[k]+=Number(a[k])||0); });
+  const roleRows=[...roleMap.values()].sort((x,y)=>y.sl-x.sl||y.shared-x.shared||y.reach-x.reach);
+  const rlT=["reach","resp","int","shared","sl"].reduce((o,k)=>(o[k]=roleRows.reduce((t,r)=>t+r[k],0),o),{});
+  const rolePanel=el("div",{class:"panel",style:"margin-bottom:16px"},el("h3",{style:"margin:0 0 4px"},"By role"),
+    el("p",{class:"hint",style:"margin:0 0 10px"},`${pLab}. All from the Sourcing Activity tab, as typed by recruiters.`),
+    roleRows.length?T2(["Role","Recruiter","Reach-outs","Responses","Interested","Profiles shared","Shortlisted (by hiring manager)"],roleRows.map(r=>[r.role,[...r.recs].join(", ")||"—",fmt(r.reach),fmt(r.resp),fmt(r.int),fmt(r.shared),fmt(r.sl)]),
+      ["Total","",fmt(rlT.reach),fmt(rlT.resp),fmt(rlT.int),fmt(rlT.shared),fmt(rlT.sl)]):el("p",{class:"hint"},`Nothing for ${pLab}.`));
   const chTabs=el("div",{style:"display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px"},...(chList.length?chList:["Naukri"]).map(ch=>el("button",{class:"btn"+(ch===selCh?"":" ghost"),style:"padding:4px 12px",onclick:()=>{ S.srcCh=ch; renderRecruit(); }},ch)));
   const chRecPanel=el("div",{class:"panel",style:"margin-bottom:16px"},el("h3",{style:"margin:0 0 4px"},`${selCh} sourcing by recruiter`),
     el("p",{class:"hint",style:"margin:0 0 10px"},`${pLab}. Reach-outs to profiles shared come from the Sourcing Activity tab (Channel = ${selCh}). Candidates, offers and joins come from Candidate Pipeline where Source = ${selCh}. Pick another channel below.`),
     chTabs,
-    chRec.length?T2(["Recruiter","Reach-outs","Responses","Response rate","Interested","Profiles shared","Days logged","Candidates added","Offers","Joined"],chRec.map(r=>[r.n,fmt(r.reach),fmt(r.resp),pct(r.resp,r.reach),fmt(r.int),fmt(r.shared),String(r.days),fmt(r.added),fmt(r.offers),fmt(r.joins)]),
-      ["Total",fmt(cT.reach),fmt(cT.resp),pct(cT.resp,cT.reach),fmt(cT.int),fmt(cT.shared),"",fmt(cT.added),fmt(cT.offers),fmt(cT.joins)]):el("p",{class:"hint"},`No ${selCh} sourcing logged in ${pLab}.`));
+    chRec.length?T2(["Recruiter","Reach-outs","Responses","Response rate","Interested","Profiles shared","Shortlisted (by hiring manager)","Days logged","Candidates added","Offers","Joined"],chRec.map(r=>[r.n,fmt(r.reach),fmt(r.resp),pct(r.resp,r.reach),fmt(r.int),fmt(r.shared),fmt(r.sl),String(r.days),fmt(r.added),fmt(r.offers),fmt(r.joins)]),
+      ["Total",fmt(cT.reach),fmt(cT.resp),pct(cT.resp,cT.reach),fmt(cT.int),fmt(cT.shared),fmt(cT.sl),"",fmt(cT.added),fmt(cT.offers),fmt(cT.joins)]):el("p",{class:"hint"},`No ${selCh} sourcing logged in ${pLab}.`));
   // daily trend: last 14 days of reach-outs
   const d14=[...Array(14)].map((_,i)=>{ const d=new Date(); d.setDate(d.getDate()-13+i); return isoLocal(d); });
   const trend=el("div",{style:"display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:8px"}), tMax=Math.max(1,...d14.map(d=>sum(acts.filter(a=>a.date===d),"reach")));
@@ -3846,14 +3857,16 @@ function srcView(D,who,teamName,clearWho){
   const todayRows=()=>M.slice().sort((x,y)=>String(x.recruiter).localeCompare(String(y.recruiter))||(y.reach||0)-(x.reach||0));
   const todayHTML=()=>{ const th='style="text-align:left;padding:8px 10px;background:#1C2453;color:#fff;font-size:12px;border:1px solid #1C2453"', thn=th.replace("text-align:left","text-align:right"),
       td='style="padding:7px 10px;border:1px solid #E1E5EF;font-size:13px;color:#1C2453"', tdn=td.replace('style="','style="text-align:right;');
-    const byR=new Map(); M.forEach(a=>{ const o=byR.get(a.recruiter)||{reach:0,resp:0,int:0,shared:0}; ["reach","resp","int","shared"].forEach(k=>o[k]+=Number(a[k])||0); byR.set(a.recruiter,o); });
+    const byR=new Map(); M.forEach(a=>{ const o=byR.get(a.recruiter)||{reach:0,resp:0,int:0,shared:0,sl:0}; ["reach","resp","int","shared","sl"].forEach(k=>o[k]+=Number(a[k])||0); byR.set(a.recruiter,o); });
     const H=t=>`<div style="font-size:16px;font-weight:700;color:#1C2453;margin:22px 0 8px">${t}</div>`;
     let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:#1C2453;max-width:900px"><div style="font-size:20px;font-weight:700">Sourcing report: ${esc(teamName)}</div><div style="font-size:13px;color:#5B6386;margin:2px 0 14px">${esc(rcFmt(today))} · from the Sourcing Activity tab of the TA tracker</div>`;
-    h+=`<table style="border-collapse:collapse;margin-bottom:6px"><tr>${[["Reach-outs",T.reach],["Responses",T.resp],["Interested",T.int],["Profiles shared",T.shared]].map(([l,v])=>`<td style="padding:10px 18px;border:1px solid #E1E5EF;background:#F7F8FC"><div style="font-size:22px;font-weight:700">${fmt(v)}</div><div style="font-size:12px;color:#5B6386">${l}</div></td>`).join("")}</tr></table>`;
+    h+=`<table style="border-collapse:collapse;margin-bottom:6px"><tr>${[["Reach-outs",T.reach],["Responses",T.resp],["Interested",T.int],["Profiles shared",T.shared],["Shortlisted (by hiring manager)",T.sl]].map(([l,v])=>`<td style="padding:10px 18px;border:1px solid #E1E5EF;background:#F7F8FC"><div style="font-size:22px;font-weight:700">${fmt(v)}</div><div style="font-size:12px;color:#5B6386">${l}</div></td>`).join("")}</tr></table>`;
     if(!M.length) return h+`<p style="font-size:13px;color:#5B6386">Nothing logged today.</p></div>`;
-    h+=H("By recruiter")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Response rate</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th></tr>`+
-      [...byR.entries()].sort((a,b)=>b[1].reach-a[1].reach).map(([n,o],i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}><b>${esc(n)}</b></td><td ${tdn}>${fmt(o.reach)}</td><td ${tdn}>${fmt(o.resp)}</td><td ${tdn}>${pct(o.resp,o.reach)}</td><td ${tdn}>${fmt(o.int)}</td><td ${tdn}>${fmt(o.shared)}</td></tr>`).join("")+
-      `<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${fmt(T.reach)}</b></td><td ${tdn}><b>${fmt(T.resp)}</b></td><td ${tdn}><b>${pct(T.resp,T.reach)}</b></td><td ${tdn}><b>${fmt(T.int)}</b></td><td ${tdn}><b>${fmt(T.shared)}</b></td></tr></table>`;
+    h+=H("By recruiter")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Response rate</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th><th ${thn}>Shortlisted (by hiring manager)</th></tr>`+
+      [...byR.entries()].sort((a,b)=>b[1].reach-a[1].reach).map(([n,o],i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}><b>${esc(n)}</b></td><td ${tdn}>${fmt(o.reach)}</td><td ${tdn}>${fmt(o.resp)}</td><td ${tdn}>${pct(o.resp,o.reach)}</td><td ${tdn}>${fmt(o.int)}</td><td ${tdn}>${fmt(o.shared)}</td><td ${tdn}>${fmt(o.sl)}</td></tr>`).join("")+
+      `<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${fmt(T.reach)}</b></td><td ${tdn}><b>${fmt(T.resp)}</b></td><td ${tdn}><b>${pct(T.resp,T.reach)}</b></td><td ${tdn}><b>${fmt(T.int)}</b></td><td ${tdn}><b>${fmt(T.shared)}</b></td><td ${tdn}><b>${fmt(T.sl)}</b></td></tr></table>`;
+    if(roleRows.length) h+=H("By role")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Role</th><th ${th}>Recruiter</th><th ${thn}>Reach-outs</th><th ${thn}>Profiles shared</th><th ${thn}>Shortlisted (by hiring manager)</th></tr>`+
+      roleRows.map((r,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}>${esc(r.role)}</td><td ${td}>${esc([...r.recs].join(", ")||"—")}</td><td ${tdn}>${fmt(r.reach)}</td><td ${tdn}>${fmt(r.shared)}</td><td ${tdn}>${fmt(r.sl)}</td></tr>`).join("")+`</table>`;
     h+=H("Every row logged today")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${th}>Role</th><th ${th}>Channel</th><th ${thn}>Reach-outs</th><th ${thn}>Responses</th><th ${thn}>Interested</th><th ${thn}>Profiles shared</th></tr>`+
       todayRows().map((a,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}>${esc(a.recruiter)}</td><td ${td}>${esc(a.role||"—")}</td><td ${td}>${esc(a.channel)}</td><td ${tdn}>${fmt(a.reach||0)}</td><td ${tdn}>${fmt(a.resp||0)}</td><td ${tdn}>${fmt(a.int||0)}</td><td ${tdn}>${fmt(a.shared||0)}</td></tr>`).join("")+`</table>`;
     return h+`</div>`; };
@@ -3871,11 +3884,12 @@ function srcView(D,who,teamName,clearWho){
           el("button",{class:"btn ghost",style:"padding:5px 10px",onclick:()=>{ const w=el("div",{class:"rc-report",id:"rc-report",style:"position:absolute;left:-9999px"}); w.innerHTML=todayHTML(); document.body.append(w); window.print(); setTimeout(()=>w.remove(),500); }},"Download PDF"),
           S.canWrite?el("button",{class:"btn primary",style:"padding:5px 10px",onclick:()=>{ const ig=/indigo/i.test(teamName); mailReport(null,ig?S.mailIg:S.mail,`Sourcing report, ${new Date(today+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} (${teamName})`,todayHTML,false,"Sourcing report"); }},"Email report"):null)),
       el("p",{class:"hint",style:"margin:0 0 10px"},"Every row logged today in the Sourcing Activity tab."),
-      M.length?T2(["Recruiter","Role","Channel","Reach-outs","Responses","Interested","Profiles shared"],todayRows().map(a=>[a.recruiter,a.role||"—",a.channel,fmt(a.reach||0),fmt(a.resp||0),fmt(a.int||0),fmt(a.shared||0)]),
-        ["Total","","",fmt(T.reach),fmt(T.resp),fmt(T.int),fmt(T.shared)]):el("p",{class:"hint"},"Nothing logged yet today.")):null,
+      M.length?T2(["Recruiter","Role","Channel","Reach-outs","Responses","Interested","Profiles shared","Shortlisted (by hiring manager)"],todayRows().map(a=>[a.recruiter,a.role||"—",a.channel,fmt(a.reach||0),fmt(a.resp||0),fmt(a.int||0),fmt(a.shared||0),fmt(a.sl||0)]),
+        ["Total","","",fmt(T.reach),fmt(T.resp),fmt(T.int),fmt(T.shared),fmt(T.sl)]):el("p",{class:"hint"},"Nothing logged yet today.")):null,
     chRecPanel,
+    rolePanel,
     who?null:el("div",{class:"panel"},el("h3",{style:"margin:0 0 4px"},"By recruiter"),el("p",{class:"hint",style:"margin:0 0 10px"},`${pLab}. Click a recruiter card above to see only their sourcing.`),
-      recRows.length?T2(["Recruiter","Reach-outs","Responses","Response rate","Interested","Profiles shared","Days logged","Main channel","Last logged"],recRows):el("p",{class:"hint"},"Nothing for this month yet."))];
+      recRows.length?T2(["Recruiter","Reach-outs","Responses","Response rate","Interested","Profiles shared","Shortlisted (by hiring manager)","Days logged","Main channel","Last logged"],recRows):el("p",{class:"hint"},"Nothing for this month yet."))];
   return el("div",null,bar,...panels);
 }
 
