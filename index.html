@@ -3373,13 +3373,14 @@ function renderRecruit(){
   const teamSw=rcPicker(C);
   if(S.rc.team==="ig"){ renderRcIg(head,body,teamSw); return; }
   head.replaceChildren(...[teamSw,
-    el("div",{class:"seg-ctl"},[["team","Team view"],["report","Daily report"],["sourcing","Sourcing"],["nudges","Nudges ✨"]].map(([k,l])=>el("button",{"aria-pressed":String(view===k),onclick:()=>{ S.rc.view=k; if(k!=="sourcing") S.rc.sel=null; renderRecruit(); }},l))),
+    el("div",{class:"seg-ctl"},[["team","Team view"],["report","Daily report"],["sourcing","Sourcing"],["funnel","Role funnel"],["nudges","Nudges ✨"]].map(([k,l])=>el("button",{"aria-pressed":String(view===k),onclick:()=>{ S.rc.view=k; if(k!=="sourcing") S.rc.sel=null; renderRecruit(); }},l))),
     el("span",{class:"sp"}),
     S.ta?el("span",{class:"hint",style:"margin:0"},`TA data: ${esc(S.ta.fileName||"tracker")}, loaded ${new Date(S.ta.uploadedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}`):null,
     canW?el("button",{class:"btn primary",onclick:()=>$("#ta-file").click()},S.ta?"Update TA tracker":"Upload TA tracker"):null].filter(Boolean));
   if(!C){ body.replaceChildren(el("div",{class:"panel"},emptyState("No TA data yet",el("p",{class:"hint",style:"margin-top:8px"},'Download "TA Team Hiring Tracker - Oct.xlsx" from OneDrive (File → Save a copy → Download) and click "Upload TA tracker", or link it once under Add & import data → Linked files so it updates by itself. Without a link, do this each morning to refresh recruiter performance.')))); return; }
   if(view==="report"){ renderRcReport(C,body); return; }
   if(view==="sourcing"){ body.replaceChildren(srcView(S.ta,S.rc.sel||"","AIONOS TA",()=>{ S.rc.sel=null; renderRecruit(); })); return; }
+  if(view==="funnel"){ body.replaceChildren(rfView(C)); return; }
   if(view==="nudges"){ body.replaceChildren(nudgeView("ta")); return; }
   if(S.rc.sel){ const x=C.list.find(y=>y.name===S.rc.sel); if(x){ renderRcPerson(C,x,body); return; } S.rc.sel=null; }
 
@@ -3891,6 +3892,60 @@ function srcView(D,who,teamName,clearWho){
     who?null:el("div",{class:"panel"},el("h3",{style:"margin:0 0 4px"},"By recruiter"),el("p",{class:"hint",style:"margin:0 0 10px"},`${pLab}. Click a recruiter card above to see only their sourcing.`),
       recRows.length?T2(["Recruiter","Reach-outs","Responses","Response rate","Interested","Profiles shared","Shortlisted (by hiring manager)","Days logged","Main channel","Last logged"],recRows):el("p",{class:"hint"},"Nothing for this month yet."))];
   return el("div",null,bar,...panels);
+}
+
+/* ===== Role funnel: each open role from reach-out to join, with the step where it leaks =====
+   Reach-outs, shared and shortlisted come from the Sourcing Activity tab (whole life of the role);
+   shared / shortlisted also use the Master tab counts when those are higher. Interviewed, offers and joined come
+   from the Master tab (counted from Candidate Pipeline). */
+const RF_STEPS=[["reach","Reach-outs"],["shared","Profiles shared"],["sl","Shortlisted by HM"],["intv","Interviewed"],["offers","Offered"],["joined","Joined"]];
+const RF_TIP={
+  shared:"Few reach-outs turn into shared profiles. Widen the search or check the JD and budget.",
+  sl:"The hiring manager is rejecting most profiles. Re-check the JD with the hiring manager.",
+  intv:"Profiles are shortlisted but interviews are not happening. Chase the hiring manager for slots.",
+  offers:"Interviews are not turning into offers. Align with the panel on what they want.",
+  joined:"Offers are not joining. Follow up with offered candidates and watch for counter-offers."};
+function rfData(C){
+  const rk=v=>String(v||"").toLowerCase().split("|").map(x=>x.replace(/\s+/g," ").trim()).filter((x,i,A)=>x&&x!==A[i-1]).join(" | ");
+  const acts=(S.ta&&S.ta.acts)||[], byRole=new Map();
+  acts.forEach(a=>{ const k=rk(a.role); if(!k) return; const o=byRole.get(k)||{reach:0,shared:0,sl:0}; o.reach+=Number(a.reach)||0; o.shared+=Number(a.shared)||0; o.sl+=Number(a.sl)||0; byRole.set(k,o); });
+  return C.roles.filter(r=>!r.done).map(r=>{
+    const a=byRole.get(rk(r.key))||byRole.get(rk(`${r.title} | ${r.account}`))||{reach:0,shared:0,sl:0};
+    const v={reach:a.reach,shared:Math.max(a.shared,r.shared||0),sl:Math.max(a.sl,r.shortlisted||0),intv:r.interviewed||0,offers:r.offers||0,joined:r.joined||0};
+    // someone who joined was offered, interviewed, shortlisted and shared: each step is at least the step after it
+    v.offers=Math.max(v.offers,v.joined); v.intv=Math.max(v.intv,v.offers); v.sl=Math.max(v.sl,v.intv); v.shared=Math.max(v.shared,v.sl);
+    // weakest step: lowest conversion from the step before, only where the step before has at least 3
+    let leak=null,low=2;
+    for(let i=1;i<RF_STEPS.length;i++){ const p=v[RF_STEPS[i-1][0]], c=v[RF_STEPS[i][0]]; if(p>=3){ const rate=c/p; if(rate<low){ low=rate; leak=RF_STEPS[i][0]; } } }
+    if(leak&&low>=0.5) leak=null; // nothing below 50%: no leak worth flagging
+    if(!v.reach&&!v.shared) leak="none";
+    return {r,v,leak,low};
+  });
+}
+function rfView(C){
+  const who=S.rc.sel||"", all=rfData(C).filter(x=>!who||x.r.recruiter===who);
+  const f=S.rfLeak||"";
+  const cnt=k=>all.filter(x=>x.leak===k).length;
+  const chips=[["","All open roles",all.length],["none","No profiles yet",cnt("none")],...RF_STEPS.slice(1).map(([k,l])=>[k,`Stuck before: ${l}`,cnt(k)])].filter(([k,,n])=>!k||n);
+  const bar=el("div",{class:"fcards",style:"display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px"},...chips.map(([k,l,n])=>el("button",{class:"btn"+(f===k?"":" ghost"),style:"padding:6px 12px"+(k&&k!=="none"?";border-color:var(--bad)":""),onclick:()=>{ S.rfLeak=k; renderRecruit(); }},`${l}: ${n}`)));
+  const list=all.filter(x=>!f||x.leak===f).sort((a,b)=>(b.leak&&b.leak!=="none")-(a.leak&&a.leak!=="none")||(b.r.tat||0)-(a.r.tat||0));
+  const card=x=>{ const {r,v,leak}=x;
+    const steps=RF_STEPS.map(([k,l],i)=>{ const p=i?v[RF_STEPS[i-1][0]]:null, bad=leak===k;
+      return el("div",{style:`flex:1;min-width:92px;padding:8px 10px;border-radius:10px;border:1px solid ${bad?"var(--bad)":"var(--line)"};background:${bad?"rgba(209,67,67,.08)":"var(--surface-2)"}`},
+        el("div",{style:"font-size:20px;font-weight:700"},k==="reach"&&!v.reach?"—":fmt(v[k])),
+        el("div",{class:"hint",style:"margin:0;font-size:11.5px"},l),
+        el("div",{style:`font-size:11.5px;margin-top:2px;color:${bad?"var(--bad)":"var(--muted)"};font-weight:${bad?700:400}`},!i?(v.reach?"":"not logged"):p&&v[k]<=p?`${Math.round(v[k]/p*100)}% of before`:"—")); });
+    return el("div",{class:"panel",style:"margin-bottom:12px"},
+      el("div",{style:"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px"},
+        el("div",null,el("b",null,r.title),el("span",{class:"hint",style:"margin:0 0 0 8px"},`${r.account?r.account+" · ":""}${r.recruiter||"—"} · ${r.positions||1} position${(r.positions||1)===1?"":"s"}`)),
+        el("span",{class:"hint",style:"margin:0"},r.tat!=null?`Open ${r.tat} days`:"")),
+      el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},...steps),
+      leak&&leak!=="none"?el("p",{style:"margin:8px 0 0;font-size:13px;color:var(--bad)"},el("b",null,"Stuck here: "),RF_TIP[leak]):
+      leak==="none"?el("p",{class:"hint",style:"margin:8px 0 0"},"No reach-outs or profiles logged for this role yet."):null); };
+  return el("div",null,
+    el("div",{class:"pf-head"},who?el("button",{class:"btn ghost",onclick:()=>{ S.rc.sel=null; renderRecruit(); }},"← All recruiters"):null,
+      el("p",{class:"hint",style:"margin:0;flex:1 1 260px"},`Every open role${who?` of ${who}`:""} from first reach-out to joining. The red box is where most candidates drop out. Reach-outs, shared and shortlisted come from the Sourcing Activity tab; interviews, offers and joins from Candidate Pipeline.`)),
+    bar, list.length?el("div",null,...list.map(card)):el("div",{class:"panel"},el("p",{class:"hint"},"No open roles here.")));
 }
 
 /* ===== IndiGo recruiters =====
