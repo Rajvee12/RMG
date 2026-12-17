@@ -2090,7 +2090,7 @@ function ldEmailHTML(){
   const F="font-family:Segoe UI,Arial,sans-serif;";
   // hiring: AIONOS TA and IndiGo
   const C=rcCompute(), K=C?rcClosure(C,ym):null;
-  const ta=C?{joinW:K.people.filter(p=>p.joined&&p.doj&&p.doj>=wk&&p.doj<=today).length,joinM:K.joinsM,off:K.offersM,open:C.roles.filter(r=>!r.done).reduce((a,r)=>a+r.positions,0)}:null;
+  const ta=C?{joinW:K.hires.filter(p=>p.joined&&p.doj&&p.doj>=wk&&p.doj<=today).length,joinM:K.joinsM,off:K.offersM,open:C.roles.filter(r=>!r.done).reduce((a,r)=>a+r.positions,0)}:null;
   const G=igCompute(), X=G?igStats(G,ym):null;
   const ig=G?{joinW:pos(G.roles.filter(r=>r.st==="joined"&&r.closed&&r.closed>=wk&&r.closed<=today)),joinM:pos(X.joinedM),off:pos(X.offered),open:pos(X.open),
     win:(()=>{ const w=pos(X.joined)+pos(X.offered), dd=w+pos(X.lost); return dd?Math.round(w/dd*100):null; })()}:null;
@@ -2098,7 +2098,7 @@ function ldEmailHTML(){
   const isBill=x=>/^(partially\s*)?billable/i.test(String(x||"").trim()), isNon=x=>/non/i.test(String(x||""));
   const roleBy=C?new Map(C.roles.map(r=>[r.key,r])):new Map(), inW=x=>!!x&&x>=wk&&x<=today, inM=x=>(x||"").startsWith(ym);
   const nb=[]; // {team,client,bill,week,month,n}
-  if(C) K.people.filter(p=>p.joined&&(inM(p.doj)||inW(p.doj))).forEach(p=>{ const r=roleBy.get(p.role)||{}; nb.push({team:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,week:inW(p.doj),month:inM(p.doj),n:1}); });
+  if(C) K.hires.filter(p=>p.joined&&(inM(p.doj)||inW(p.doj))).forEach(p=>{ const r=roleBy.get(p.role)||{}; nb.push({team:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,week:inW(p.doj),month:inM(p.doj),n:1}); });
   if(G) G.roles.filter(r=>r.st==="joined"&&(inM(r.closed)||inW(r.closed))).forEach(r=>nb.push({team:"ig",client:"IndiGo",bill:r.billable,week:inW(r.closed),month:inM(r.closed),n:r.positions||1}));
   const nbSum=f=>nb.filter(f).reduce((t,x)=>t+x.n,0);
   const NB={w:nbSum(x=>x.week&&isBill(x.bill)),m:nbSum(x=>x.month&&isBill(x.bill)),taW:nbSum(x=>x.team==="ta"&&x.week&&isBill(x.bill)),igW:nbSum(x=>x.team==="ig"&&x.week&&isBill(x.bill)),taM:nbSum(x=>x.team==="ta"&&x.month&&isBill(x.bill)),igM:nbSum(x=>x.team==="ig"&&x.month&&isBill(x.bill)),
@@ -3257,7 +3257,7 @@ function parseTA(wb){
   const hi=aoa.slice(0,25).findIndex(r=>r.some(x=>String(x).trim().toLowerCase()==="job title"));
   if(hi<0) throw new Error("no_master");
   const H=aoa[hi].map(h=>String(h).trim().toLowerCase()); const c=n=>H.indexOf(n);
-  const C={hire:[c("new/replacement"),c("new / replacement"),c("requisition type"),c("hiring type"),c("replacement")].find(i=>i>=0)??-1,title:c("job title"),account:c("account name"),pos:c("no of positions"),rec:c("recruiter assigned"),posted:c("date posted"),target:c("target tat"),prio:c("priority"),status:c("current status"),closed:c("date closed"),hm:c("hiring manager"),bill:c("billable / non-billable"),loc:c("location"),key:c("role (auto)"),upd:c("current update"),last:c("last updated"),shared:c("profiles shared"),short:c("shortlisted"),intv:c("interviewed"),offers:c("offers made"),joined:c("joined"),health:c("role health")};
+  const C={jsrc:[c("joining source"),c("hiring source"),c("source of hire"),c("joining/hiring source")].find(i=>i>=0)??-1,hire:[c("new/replacement"),c("new / replacement"),c("requisition type"),c("hiring type"),c("replacement")].find(i=>i>=0)??-1,title:c("job title"),account:c("account name"),pos:c("no of positions"),rec:c("recruiter assigned"),posted:c("date posted"),target:c("target tat"),prio:c("priority"),status:c("current status"),closed:c("date closed"),hm:c("hiring manager"),bill:c("billable / non-billable"),loc:c("location"),key:c("role (auto)"),upd:c("current update"),last:c("last updated"),shared:c("profiles shared"),short:c("shortlisted"),intv:c("interviewed"),offers:c("offers made"),joined:c("joined"),health:c("role health")};
   const g=(r,k)=>C[k]>=0?r[C[k]]:"";
   const roles=[];
   for(const r of aoa.slice(hi+1)){
@@ -3268,7 +3268,7 @@ function parseTA(wb){
       targetDate: typeof tv==="number"&&tv>20000? rcDate(tv):"", targetDays: typeof tv==="number"&&tv<1000? tv : (rcNum(tv)&&rcNum(tv)<1000?rcNum(tv):null),
       priority:String(g(r,"prio")).trim(),status:st||"Open",closed:rcDate(g(r,"closed")),hm:String(g(r,"hm")).trim(),billable:String(g(r,"bill")).trim(),location:String(g(r,"loc")).trim(),
       key:String(g(r,"key")).trim()||`${title} | ${account}`,update:String(g(r,"upd")).trim(),lastUpdated:rcDate(g(r,"last")),
-      shared:rcNum(g(r,"shared")),shortlisted:rcNum(g(r,"short")),interviewed:rcNum(g(r,"intv")),offers:rcNum(g(r,"offers")),joined:rcNum(g(r,"joined")),health:String(g(r,"health")).trim()});
+      shared:rcNum(g(r,"shared")),shortlisted:rcNum(g(r,"short")),interviewed:rcNum(g(r,"intv")),offers:rcNum(g(r,"offers")),joined:rcNum(g(r,"joined")),health:String(g(r,"health")).trim(),joinSrc:String(g(r,"jsrc")||"").trim()});
   }
   const cands=[]; const pName=wb.SheetNames.find(n=>/candidate\s*pipeline/i.test(n));
   if(pName){
@@ -3323,7 +3323,7 @@ function rcCompute(){
   const roles=ta.roles.map(r0=>{ const r=Object.assign({},rcHandover(r0,recNames),{account:acName(r0.account)}), done=rcIsDone(r.status);
     const tat=r.posted? rcDays(r.posted, done&&r.closed? r.closed : today):null;
     const overTarget= !done && ((r.targetDate&&today>r.targetDate)||(r.targetDays&&tat!=null&&tat>r.targetDays));
-    const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account}),benchHire:rcBenchAcct(r.account)}); byKey.set(r.key,o); return o; });
+    const o=Object.assign({},r,{done,tat,overTarget,portfolio:pfOf({client:r.account}),benchHire:rcBenchAcct(r.account)}); o.extHire=o.benchHire||RC_EXT.includes(dmNormSrc(o.joinSrc)); byKey.set(r.key,o); return o; });
   // a Recruiter column in Candidate Pipeline (when filled) says who actually closed this candidate; otherwise the role's recruiter
   const recFix=v=>{ const t=String(v||"").trim(); if(!t) return ""; const lc=t.toLowerCase(); return recNames.find(n=>n.toLowerCase()===lc)||recNames.find(n=>n.toLowerCase().split(/\s+/)[0]===lc.split(/\s+/)[0])||t; };
   const cands=(ta.cands||[]).map(c=>{ const role=byKey.get(c.role); return Object.assign({},c,{recruiter:recFix(c.rec)||(role?role.recruiter:""),account:role?role.account:(c.role.split("|")[1]||"").trim(),title:role?role.title:c.role.split("|")[0].trim()}); });
@@ -3331,7 +3331,7 @@ function rcCompute(){
   roles.forEach(r=>{ if(!recs.has(r.recruiter)) recs.set(r.recruiter,{name:r.recruiter,roles:[],cands:[]}); recs.get(r.recruiter).roles.push(r); });
   cands.forEach(c=>{ if(c.recruiter&&recs.has(c.recruiter)) recs.get(c.recruiter).cands.push(c); });
   const wk=new Date(Date.now()-6*864e5), wkS=`${wk.getFullYear()}-${rcPad(wk.getMonth()+1)}-${rcPad(wk.getDate())}`;
-  const list=[...recs.values()].map(x=>{ const open=x.roles.filter(r=>!r.done), sum=k=>x.roles.reduce((a,r)=>a+((k==="offers"||k==="joined")&&r.benchHire?0:(r[k]||0)),0);
+  const list=[...recs.values()].map(x=>{ const open=x.roles.filter(r=>!r.done), sum=k=>x.roles.reduce((a,r)=>a+((k==="offers"||k==="joined")&&r.extHire?0:(r[k]||0)),0);
     const tats=open.map(r=>r.tat).filter(v=>v!=null); const lastAct=[...x.cands.map(c=>c.date),...x.roles.map(r=>r.lastUpdated)].filter(Boolean).sort().pop()||"";
     return Object.assign(x,{open:open.length,openPos:open.reduce((a,r)=>a+r.positions,0),total:x.roles.length,closed:x.roles.filter(r=>r.done).length,
       shared:sum("shared"),shortlisted:sum("shortlisted"),interviewed:sum("interviewed"),offers:sum("offers"),joined:sum("joined"),
@@ -3446,7 +3446,7 @@ async function rcExport(list,filename){
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(list.map(x=>({"Recruiter":x.name,"Portfolios":x.accounts.map(a=>a[0]).join(", "),"Open roles":x.open,"Total roles":x.total,"Open positions":x.openPos,"Profiles shared":x.shared,"Shortlisted":x.shortlisted,"Interviewed":x.interviewed,"Offers":x.offers,"Joined":x.joined,"Avg TAT open (days)":x.avgTat??"","Roles at risk":x.red,"Last activity":x.lastAct}))),"Recruiters");
   { const K=rcClosure(rcCompute()); const names=new Set(list.map(x=>x.name));
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(K.people.filter(p=>names.has(p.recruiter)).map(p=>({"Candidate":p.name,"Role":p.title,"Account":p.account,"Recruiter":p.recruiter,"Req date":p.req,"Offer date":p.offerDate,"Date of joining":p.doj,"Offer TAT (days)":p.offerTat??"","Joining TAT (days)":p.joinTat??"","Stage":p.stage}))),"Offers & joins");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(K.hires.filter(p=>names.has(p.recruiter)).map(p=>({"Candidate":p.name,"Role":p.title,"Account":p.account,"Recruiter":p.recruiter,"Req date":p.req,"Offer date":p.offerDate,"Date of joining":p.doj,"Offer TAT (days)":p.offerTat??"","Joining TAT (days)":p.joinTat??"","Stage":p.stage}))),"Offers & joins");
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(K.rec.filter(r=>names.has(r.name)).map(r=>({"Recruiter":r.name,"Open roles":r.open,"Offers this month":r.offersM,"Joined this month":r.joinsM,"Offers to date":r.offers,"Joined to date":r.joins,"Avg offer TAT (days)":r.offerTat??"","Avg joining TAT (days)":r.joinTat??""}))),"Offers and joins"); }
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(list.flatMap(x=>x.roles).map(r=>({"Recruiter":r.recruiter,"Job title":r.title,"Account":r.account,"Positions":r.positions,"Status":r.status,"Priority":r.priority,"Date posted":r.posted,"TAT (days)":r.tat??"","Profiles shared":r.shared,"Shortlisted":r.shortlisted,"Interviewed":r.interviewed,"Offers":r.offers,"Joined":r.joined,"Health":r.done?r.status:(r.health.toLowerCase()==="red"||r.overTarget)?"At risk":"On track","Hiring manager":r.hm,"Current update":r.update}))),"Roles");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(list.flatMap(x=>x.cands).map(c=>({"Recruiter":c.recruiter,"Candidate":c.name,"Role":c.title,"Account":c.account,"Stage":c.stage,"Date":c.date,"Remarks":c.remarks}))),"Candidates");
@@ -3463,6 +3463,8 @@ function rcLooseDate(txt,ref){
   if(!mo||d<1||d>31||mo>12) return ""; return `${yr}-${rcPad(mo)}-${rcPad(d)}`;
 }
 const RC_SRC=["Bench","TA team","Vendor","Referral"];
+// joins through these are processed by the recruiter but not counted as their joins; only self-sourced (LinkedIn, Naukri, …) count
+const RC_EXT=["Bench","Vendor","Referral"];
 function rcSrc(c){ const v=String(c.source||"").trim(); return dmNormSrc(v)||(v?"Vendor":"")||dmNormSrc(c.remarks)||""; }
 // A report period is a month ("2026-12") or a date range ("2026-12-01..2026-12-15")
 const ymRange=ym=>String(ym||"").match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
@@ -3476,27 +3478,28 @@ function rcClosure(C,ymArg){
     const offerDate=c.offerDate||(!joined?c.date:"");
     const doj=c.doj||(joined?c.date:"")||rcLooseDate(c.remarks,today);
     const req=role.posted||"";
-    return Object.assign({},c,{req,offerDate,doj,src:role.benchHire?"Bench":rcSrc(c),joined:joined||(!!doj&&doj<=today&&!!c.doj),
+    return Object.assign({},c,{req,offerDate,doj,src:role.benchHire?"Bench":(String(c.source||"").trim()?rcSrc(c):(dmNormSrc(role.joinSrc)||rcSrc(c))),joined:joined||(!!doj&&doj<=today&&!!c.doj),
       offerTat:req&&offerDate?rcDays(req,offerDate):null, joinTat:req&&doj&&(joined||doj<=today)?rcDays(req,doj):null}); });
   allPeople.forEach(p=>{ if(p.offerTat<0) p.offerTat=null; if(p.joinTat<0) p.joinTat=null; });
-  const people=allPeople.filter(p=>p.src!=="Bench"); // bench hires are not recruiter offers / joins
+  const hires=allPeople.filter(p=>p.src!=="Bench"); // every offer / join the TA team handled (bench redeployments left out)
+  const people=allPeople.filter(p=>!RC_EXT.includes(p.src)); // recruiter credit: self-sourced only (referral, vendor, bench = processed)
   const closed=C.roles.filter(r=>r.done&&!/hold/i.test(r.status));
   const in3=(()=>{ const d=new Date(Date.parse(today+"T00:00:00Z")+3*864e5); return d.toISOString().slice(0,10); })();
   const in7=(()=>{ const d=new Date(Date.parse(today+"T00:00:00Z")+7*864e5); return d.toISOString().slice(0,10); })();
   const dueRoles=C.roles.filter(r=>!r.done&&((r.targetDate&&r.targetDate<=in3)||(r.targetDays!=null&&r.tat!=null&&r.tat>=r.targetDays-3))).map(r=>{
       const tdate=r.targetDate||(r.posted&&r.targetDays!=null?new Date(Date.parse(r.posted+"T00:00:00Z")+r.targetDays*864e5).toISOString().slice(0,10):"");
       return Object.assign({},r,{tdate,overdue:!!tdate&&tdate<today}); }).sort((a,b)=>(a.tdate||"9").localeCompare(b.tdate||"9"));
-  const dueJoins=people.filter(p=>!/join/i.test(p.stage)&&p.doj&&p.doj>=today&&p.doj<=in7).sort((a,b)=>a.doj.localeCompare(b.doj));
+  const dueJoins=hires.filter(p=>!/join/i.test(p.stage)&&p.doj&&p.doj>=today&&p.doj<=in7).sort((a,b)=>a.doj.localeCompare(b.doj));
   const avg=a=>{ const v=a.filter(x=>x!=null); return v.length?Math.round(v.reduce((s,x)=>s+x,0)/v.length):null; };
-  const rec=C.list.map(x=>{ const mine=people.filter(p=>p.recruiter===x.name), cl=closed.filter(r=>r.recruiter===x.name);
+  const rec=C.list.map(x=>{ const mine=people.filter(p=>p.recruiter===x.name), mineAll=allPeople.filter(p=>p.recruiter===x.name), cl=closed.filter(r=>r.recruiter===x.name);
     return {name:x.name,open:x.open,closedMTD:cl.filter(r=>inYm(r.closed,ym)).length,closedAll:cl.length,
       offersM:mine.filter(p=>inYm(p.offerDate,ym)).length,joinsM:mine.filter(p=>p.joined&&inYm(p.doj,ym)).length,
-      srcM:mine.filter(p=>inYm(p.offerDate,ym)||(p.joined&&inYm(p.doj,ym))).reduce((m,p)=>{ m[p.src||""]=(m[p.src||""]||0)+1; return m; },{}),
+      srcM:mineAll.filter(p=>inYm(p.offerDate,ym)||(p.joined&&inYm(p.doj,ym))).reduce((m,p)=>{ m[p.src||""]=(m[p.src||""]||0)+1; return m; },{}),
       offers:mine.length,joins:mine.filter(p=>/join/i.test(p.stage)).length,offerTat:avg(mine.map(p=>p.offerTat)),joinTat:avg(mine.map(p=>p.joinTat))}; });
-  return {people,closed,ym,closedMTD:closed.filter(r=>inYm(r.closed,ym)).length,dueRoles,dueJoins,rec,
-    offersM:people.filter(p=>inYm(p.offerDate,ym)).length,joinsM:people.filter(p=>p.joined&&inYm(p.doj,ym)).length,
+  return {people,hires,processed:allPeople.filter(p=>RC_EXT.includes(p.src)),closed,ym,closedMTD:closed.filter(r=>inYm(r.closed,ym)).length,dueRoles,dueJoins,rec,
+    offersM:hires.filter(p=>inYm(p.offerDate,ym)).length,joinsM:hires.filter(p=>p.joined&&inYm(p.doj,ym)).length,
     hiresM:allPeople.filter(p=>inYm(p.offerDate,ym)||(p.joined&&inYm(p.doj,ym))),
-    offers:people.length,joins:people.filter(p=>/join/i.test(p.stage)).length,offerTat:avg(people.map(p=>p.offerTat)),joinTat:avg(people.map(p=>p.joinTat))};
+    offers:hires.length,joins:hires.filter(p=>/join/i.test(p.stage)).length,offerTat:avg(hires.map(p=>p.offerTat)),joinTat:avg(hires.map(p=>p.joinTat))};
 }
 
 /* ===== Personal recruiter report ===== */
@@ -3598,7 +3601,7 @@ function rcReportHTML(C,{email=false,ym=""}={}){
   let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:${INK};max-width:980px">`;
   h+=`<div style="font-size:22px;font-weight:700;margin:0 0 2px">Recruiter performance report</div><div style="font-size:13px;color:${MUTED};margin-bottom:14px">${esc(today)} · Source: ${esc(S.ta.fileName||"TA Team Hiring Tracker")}</div>`;
   h+=`<div style="font-size:14px;line-height:1.5;background:#F7F8FC;border-left:4px solid ${BLUE};padding:10px 14px;margin-bottom:16px"><b>${pl(K.offersM,"offer")} and ${n(K.joinsM)} joined in ${esc(month)}</b> (${n(K.offers)} offers and ${n(K.joins)} joined to date). ${pl(openR.length,"role")} open, ${risk.length?`<b style="color:${RED}">${n(risk.length)} at risk</b>`:"none at risk"}.${lead}</div>`;
-  h+=`<table style="border-collapse:collapse;width:100%;margin-bottom:16px"><tr>${card(n(openR.length),"Open roles",`${n(openR.reduce((a,r)=>a+r.positions,0))} positions`,"open")}${card(n(K.offersM),`Offers in ${month}`,`${n(K.offers)} to date`,"offers")}${card(n(K.joinsM),`Joined in ${month}`,`${rcJoinSub(C,K.people.filter(p=>p.joined&&inYm(p.doj,K.ym)))}`,"joins")}</tr><tr>${card(n(risk.length),"Roles at risk","Red health or past target","risk")}${card(d(K.offerTat),"Avg offer TAT","Req date to offer")}${card(d(K.joinTat),"Avg joining TAT","Req date to joining")}</tr></table>`;
+  h+=`<table style="border-collapse:collapse;width:100%;margin-bottom:16px"><tr>${card(n(openR.length),"Open roles",`${n(openR.reduce((a,r)=>a+r.positions,0))} positions`,"open")}${card(n(K.offersM),`Offers in ${month}`,`${n(K.offers)} to date`,"offers")}${card(n(K.joinsM),`Joined in ${month}`,`${rcJoinSub(C,K.hires.filter(p=>p.joined&&inYm(p.doj,K.ym)))}`,"joins")}</tr><tr>${card(n(risk.length),"Roles at risk","Red health or past target","risk")}${card(d(K.offerTat),"Avg offer TAT","Req date to offer")}${card(d(K.joinTat),"Avg joining TAT","Req date to joining")}</tr></table>`;
   h+=row2(panel("Where roles stand",`All ${pl(stTot,"role")} in the tracker, by status`,statusInner),panel("Hiring funnel","Team totals from the tracker; % = share of the step before",funnel));
   h+=row2(panel(`Joined in ${esc(month)}`,"By recruiter, most first",closures),panel("Open roles per recruiter",`Quota: ${Q} open roles each`,load));
   { const SC={"Bench":"#E0A100","TA team":BLUE,"Vendor":"#8B5CF6","Referral":"#0E8A68","":"#B8BED3"}, cnt=k=>K.hiresM.filter(p=>(p.src||"")===k).length, sMax=Math.max(1,...[...RC_SRC,""].map(cnt));
@@ -3607,10 +3610,15 @@ function rcReportHTML(C,{email=false,ym=""}={}){
     const benchList=bench.length?`<table style="border-collapse:collapse;width:100%">${bench.map(p=>`<tr><td style="padding:4px 0;font-size:13px;color:${INK}"><b>${esc(p.name)}</b> · ${esc(p.title)}${p.account?` (${esc(p.account)})`:""}</td><td style="padding:4px 0;font-size:12px;color:${MUTED};text-align:right">${esc(p.recruiter||"")}${p.joined?" · joined":" · offered"}</td></tr>`).join("")}</table>`:`<p style="font-size:13px;color:${MUTED}">No bench closures in ${esc(month)}.</p>`;
     h+=row2(panel(`Hires by source — ${esc(month)}`,"Offers and joins in the month, by where the candidate came from",srcBars),panel(`Closed from bench — ${esc(month)}`,`${pl(bench.length,"person")} redeployed from bench or group companies`,benchList)); }
   const risky=new Map(C.list.map(x=>[x.name,x.red]));
-  h+=H("Recruiter scorecard")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Open roles</th><th ${thn}>Offers (${esc(month)})</th><th ${thn}>Joined (${esc(month)})</th><th ${thn}>Offers (total)</th><th ${thn}>Joined (total)</th>${RC_SRC.map(x=>`<th ${thn}>${esc(x==="TA team"?"Self-sourced":x)}</th>`).join("")}<th ${thn}>Avg offer TAT</th><th ${thn}>Avg joining TAT</th><th ${th}>Roles at risk</th></tr>`;
+  h+=H("Recruiter scorecard")+`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${thn}>Open roles</th><th ${thn}>Offers, self-sourced (${esc(month)})</th><th ${thn}>Joined, self-sourced (${esc(month)})</th><th ${thn}>Offers, self-sourced (total)</th><th ${thn}>Joined, self-sourced (total)</th>${RC_SRC.map(x=>`<th ${thn}>${esc(x==="TA team"?"Self-sourced":x+" (processed)")}</th>`).join("")}<th ${thn}>Avg offer TAT</th><th ${thn}>Avg joining TAT</th><th ${th}>Roles at risk</th></tr>`;
   byClose.forEach((r,i)=>{ const z=i%2?' style="background:#F7F8FC"':"", rk=risky.get(r.name)||0;
     h+=`<tr${z}><td ${td}><b>${esc(r.name)}</b></td><td ${tdn}>${r.open}</td><td ${tdn}>${r.offersM}</td><td ${tdn}>${r.joinsM}</td><td ${tdn}>${r.offers}</td><td ${tdn}>${r.joins}</td>${RC_SRC.map(x=>`<td ${tdn}>${(r.srcM||{})[x]||0}</td>`).join("")}<td ${tdn}>${d(r.offerTat)}</td><td ${tdn}>${d(r.joinTat)}</td><td ${td}>${rk?`<b style="color:${RED}">${rk} at risk</b>`:`<span style="color:#0E8A68">All on track</span>`}</td></tr>`; });
-  h+=`<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.open,0)}</b></td><td ${tdn}><b>${K.offersM}</b></td><td ${tdn}><b>${K.joinsM}</b></td><td ${tdn}><b>${K.offers}</b></td><td ${tdn}><b>${K.joins}</b></td>${RC_SRC.map(x=>`<td ${tdn}><b>${K.hiresM.filter(p=>p.src===x).length}</b></td>`).join("")}<td ${tdn}><b>${d(K.offerTat)}</b></td><td ${tdn}><b>${d(K.joinTat)}</b></td><td ${td}><b>${risk.length?risk.length+" at risk":"All on track"}</b></td></tr></table>`;
+  h+=`<tr><td ${td}><b>Total</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.open,0)}</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.offersM,0)}</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.joinsM,0)}</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.offers,0)}</b></td><td ${tdn}><b>${K.rec.reduce((a,r)=>a+r.joins,0)}</b></td>${RC_SRC.map(x=>`<td ${tdn}><b>${K.hiresM.filter(p=>p.src===x).length}</b></td>`).join("")}<td ${tdn}><b>${d(K.offerTat)}</b></td><td ${tdn}><b>${d(K.joinTat)}</b></td><td ${td}><b>${risk.length?risk.length+" at risk":"All on track"}</b></td></tr></table>`;
+  { const PR=K.processed.filter(p=>inYm(p.offerDate,K.ym)||(p.joined&&inYm(p.doj,K.ym))).sort((a,b)=>String(a.recruiter).localeCompare(String(b.recruiter)));
+    h+=H(`Processed by recruiters, not counted as their joins — ${esc(month)}`)+`<p style="font-size:12.5px;color:${MUTED};margin:0 0 8px">Referral, vendor and bench hires. The recruiter handled the process, but only self-sourced hires (LinkedIn, Naukri, job portals) count as the recruiter's offers and joins. Source comes from the Joining Source column in the Master tab.</p>`;
+    h+=PR.length?`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Recruiter</th><th ${th}>Candidate</th><th ${th}>Role</th><th ${th}>Account</th><th ${th}>Source</th><th ${th}>Stage</th><th ${th}>Offer date</th><th ${th}>Date of joining</th></tr>`+
+      PR.map((p,i)=>`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}>${esc(p.recruiter||"—")}</td><td ${td}><b>${esc(p.name)}</b></td><td ${td}>${esc(p.title||"")}</td><td ${td}>${esc(p.account||"")}</td><td ${td}>${esc(p.src)}</td><td ${td}>${p.joined?"Joined":"Offered"}</td><td ${td}>${esc(rcFmt(p.offerDate))}</td><td ${td}>${esc(rcFmt(p.doj))}</td></tr>`).join("")+`</table>`
+      :`<p style="font-size:13px;color:${MUTED}">None in ${esc(month)}.</p>`; }
   { const SS=K.hiresM.filter(p=>p.src==="TA team"||p.src==="Referral").sort((a,b)=>String(a.recruiter).localeCompare(String(b.recruiter))||String(a.src).localeCompare(String(b.src)));
     const by=new Map(); SS.forEach(p=>{ const k=p.recruiter||"Not set", o=by.get(k)||{s:0,r:0,sj:0,rj:0}; if(p.src==="Referral"){ o.r++; if(p.joined) o.rj++; } else { o.s++; if(p.joined) o.sj++; } by.set(k,o); });
     h+=H(`Self-sourced and referral closures — ${esc(month)}`);
@@ -3643,7 +3651,7 @@ function rcReportHTML(C,{email=false,ym=""}={}){
   if(K.dueJoins.length){ h+=`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Candidate</th><th ${th}>Role</th><th ${th}>Account</th><th ${th}>Recruiter</th><th ${th}>Date of joining</th></tr>`;
     K.dueJoins.forEach(p=>{ h+=`<tr><td ${td}><b>${esc(p.name)}</b></td><td ${td}>${esc(p.title)}</td><td ${td}>${esc(p.account)}</td><td ${td}>${esc(p.recruiter||"—")}</td><td ${td}>${esc(rcFmt(p.doj))}</td></tr>`; }); h+=`</table>`; }
   else h+=`<p style="font-size:13px;margin:0;color:${MUTED}">No joinings due in the next 7 days.</p>`;
-  const inM=K.people.filter(p=>inYm(p.offerDate,K.ym)||inYm(p.doj,K.ym));
+  const inM=K.hires.filter(p=>inYm(p.offerDate,K.ym)||inYm(p.doj,K.ym));
   h+=H(`Offers and joins in ${esc(month)}`);
   if(inM.length){ h+=`<table style="border-collapse:collapse;width:100%"><tr><th ${th}>Candidate</th><th ${th}>Role</th><th ${th}>Recruiter</th><th ${th}>Source</th><th ${th}>Req date</th><th ${th}>Offer date</th><th ${th}>Date of joining</th><th ${thn}>Offer TAT</th><th ${thn}>Joining TAT</th><th ${th}>Stage</th></tr>`;
     inM.slice().sort((a,b)=>(b.offerDate||b.doj||"").localeCompare(a.offerDate||a.doj||"")).forEach((p,i)=>{ h+=`<tr${i%2?' style="background:#F7F8FC"':""}><td ${td}><b>${esc(p.name)}</b></td><td ${td}>${esc(p.title)}${p.account?` (${esc(p.account)})`:""}</td><td ${td}>${esc(p.recruiter||"—")}</td><td ${td}>${esc(p.src||"Not set")}</td><td ${td}>${esc(rcFmt(p.req))}</td><td ${td}>${esc(rcFmt(p.offerDate))}</td><td ${td}>${esc(rcFmt(p.doj))}${p.doj&&!/join/i.test(p.stage)?" (expected)":""}</td><td ${tdn}>${d(p.offerTat)}</td><td ${tdn}>${d(p.joinTat)}</td><td ${td}>${esc(p.stage)}</td></tr>`; });
@@ -3716,7 +3724,7 @@ function renderRcReport(C,body){
     try{ await navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([html],{type:"text/html"}),"text/plain":new Blob([text],{type:"text/plain"})})]); toast("Copied. Paste it into an Outlook email."); }
     catch(_){ const r=document.createRange(); r.selectNodeContents(box); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok=document.execCommand("copy"); sel.removeAllRanges(); toast(ok?"Copied. Paste it into an Outlook email.":"Select the report and copy it manually."); } };
   const K=rcClosure(C,ym), mName=ymLabel(ym);
-  const srcOfRole=r=>{ const p=K.people.find(x=>x.role===r.key&&x.src); return p?p.src:""; };
+  const srcOfRole=r=>{ const p=K.hires.find(x=>x.role===r.key&&x.src); return p?p.src:""; };
   const T=(head,rows)=>el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,...head.map(h=>el("th",{class:"nosort"},h)))),el("tbody",null,...rows.map(r=>el("tr",null,...r.map((v,i)=>el("td",{class:typeof v==="number"?"num":null},i===0?el("b",null,String(v??"—")):String(v??"—"))))))));
   const roleRows=list=>list.map(r=>[r.title,r.account||"—",r.recruiter||"—",r.positions||1,rcFmt(r.posted),r.done?rcFmt(r.closed):(r.tat??"—"),r.status||"—",srcOfRole(r)||"Not set"]);
   const peopleRows=list=>list.map(p=>[p.name,p.title,p.account||"—",p.recruiter||"—",p.src||"Not set",rcFmt(p.offerDate),rcFmt(p.doj),p.stage]);
@@ -3725,8 +3733,8 @@ function renderRcReport(C,body){
     risk:["Roles at risk",()=>T(["Role","Account","Recruiter","Positions","Posted","Days open","Status","Source"],roleRows(C.roles.filter(r=>!r.done&&(r.health.toLowerCase()==="red"||r.overTarget))))],
     closed:[`Closures in ${mName}`,()=>T(["Role","Account","Recruiter","Positions","Posted","Closed","Status","Source"],roleRows(K.closed.filter(r=>inYm(r.closed,ym))))],
     closedall:["All closures to date",()=>T(["Role","Account","Recruiter","Positions","Posted","Closed","Status","Source"],roleRows(K.closed))],
-    offers:[`Offers in ${mName}`,()=>T(["Candidate","Role","Account","Recruiter","Source","Offer date","Date of joining","Stage"],peopleRows(K.people.filter(p=>inYm(p.offerDate,ym))))],
-    joins:[`Joined in ${mName}`,()=>T(["Candidate","Role","Account","Recruiter","Source","Offer date","Date of joining","Stage"],peopleRows(K.people.filter(p=>p.joined&&inYm(p.doj,ym))))]};
+    offers:[`Offers in ${mName}`,()=>T(["Candidate","Role","Account","Recruiter","Source","Offer date","Date of joining","Stage"],peopleRows(K.hires.filter(p=>inYm(p.offerDate,ym))))],
+    joins:[`Joined in ${mName}`,()=>T(["Candidate","Role","Account","Recruiter","Source","Offer date","Date of joining","Stage"],peopleRows(K.hires.filter(p=>p.joined&&inYm(p.doj,ym))))]};
   const drill=S.rc.drill&&DR[S.rc.drill]?el("div",{class:"panel",style:"margin-bottom:14px"},el("div",{class:"ld-bar"},el("h3",{style:"margin:0"},DR[S.rc.drill][0]),el("div",{class:"grow"}),
       el("button",{class:"btn ghost",onclick:()=>{ S.rc.drill=null; renderRecruit(); }},"Close")),el("div",{style:"margin-top:12px"},DR[S.rc.drill][1]())):null;
   box.addEventListener("click",e=>{ const t=e.target.closest("[data-drill]"); if(!t) return; S.rc.drill=t.dataset.drill; renderRecruit(); setTimeout(()=>{ const x=$("#rc-drill"); if(x) x.scrollIntoView({behavior:"smooth",block:"start"}); },30); });
@@ -4771,7 +4779,7 @@ function njCandidates(){
   const C=rcCompute(); if(!C) return [];
   const K=rcClosure(C), today=rcToday(), from=new Date(Date.now()-NJ_DAYS*864e5).toISOString().slice(0,10), roleBy=new Map(C.roles.map(r=>[r.key,r]));
   // AIONOS hires only: client and partner hires are not added to the People directory
-  return K.people.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}))
+  return K.hires.filter(p=>p.joined&&p.doj&&p.doj<=today&&p.doj>=from&&njName(p.name).length>2).map(p=>({p,r:roleBy.get(p.role)||{}}))
     .filter(({p,r})=>/aionos/i.test(r.account||p.account||""));
 }
 function njRecord({p,r}){
@@ -5359,7 +5367,7 @@ function smartAnswer(q){
       return `The app now counts hires as **offers** (by Offer Date) and **joins** (by Date of Joining) instead of closures. In ${month}: **${K.offersM} offers and ${K.joinsM} joined**.\n\n`+saTable(["Recruiter",`Offers (${month})`,`Joined (${month})`,"Joined to date","Open roles"],rows.map(r=>[r.name,r.offersM,r.joinsM,r.joins,r.open]));
     }
     if(/offer|\bjoin/.test(t)){
-      const ppl=K.people.filter(p=>(!f.rec||p.recruiter===f.rec.name)&&(!f.pf||pfOf({client:p.account})===f.pf));
+      const ppl=K.hires.filter(p=>(!f.rec||p.recruiter===f.rec.name)&&(!f.pf||pfOf({client:p.account})===f.pf));
       const off=ppl.length, jn=ppl.filter(p=>/join/i.test(p.stage)).length;
       return `**${off} offers and ${jn} joins**${f.rec?` for ${f.rec.name}`:""}${f.pf?` in ${f.pf}`:""}.\n\n`+(ppl.length?saTable(["Candidate","Role","Recruiter","Stage","Offer date","Date of joining"],ppl.slice(0,20).map(p=>[p.name,p.title,p.recruiter,p.stage,rcFmt(p.offerDate),rcFmt(p.doj)])):"");
     }
@@ -5484,7 +5492,7 @@ function mdContext(){
       C.list.forEach(x=>{ const r=K.rec.find(y=>y.name===x.name)||{}; line(`- ${x.name}: ${x.open} / ${x.openPos} / ${x.red} / ${r.offersM||0} / ${r.joinsM||0} / ${r.offers||0} / ${r.joins||0} (accounts: ${x.accounts.slice(0,4).map(a=>a[0]).join(", ")})`); });
       const risk=C.roles.filter(r=>!r.done&&(String(r.health).toLowerCase()==="red"||r.overTarget)).slice(0,20);
       if(risk.length) line("TA roles at risk: ",risk.map(r=>`${r.title} (${r.account}, ${r.recruiter}, ${r.tat??"?"} days)`).join("; "));
-      const j=K.people.filter(p=>p.joined&&(inM(p.doj)||inW(p.doj)));
+      const j=K.hires.filter(p=>p.joined&&(inM(p.doj)||inW(p.doj)));
       line(`TA joiners: this week ${j.filter(p=>inW(p.doj)).length}, in ${month} ${j.filter(p=>inM(p.doj)).length}, of which billable roles ${j.filter(p=>inM(p.doj)&&isBill((rb.get(p.role)||{}).billable)).length}.`);
       const src=countBy(K.hiresM,p=>p.src||"Not set"); if(src.length) line(`Offers and joins in ${month} by source: `,src.map(([k,n])=>`${k} ${n}`).join(", ")); }
     const G=igCompute();
@@ -5584,7 +5592,7 @@ function mdFocus(q){
     if(C) C.list.filter(x=>nameHit(x.name)).slice(0,2).forEach(x=>{ const r=K.rec.find(y=>y.name===x.name)||{};
       line(`\n### AIONOS TA recruiter ${x.name}: ${x.open} open roles, ${x.red} at risk; offers ${r.offersM||0} and joined ${r.joinsM||0} this month, ${r.offers||0} offers and ${r.joins||0} joined to date`);
       x.roles.filter(q=>!q.done).slice(0,20).forEach(q=>line(`- open: ${q.title} | ${d(q.account)} | ${q.positions||1} pos | ${d(q.tat)} days open | ${d(q.status)}${q.overTarget?" | past target":""}`));
-      K.people.filter(p=>p.recruiter===x.name).slice(0,15).forEach(p=>line(`- ${/join/i.test(p.stage)?"joined":"offer"}: ${p.name} | ${p.title} | offer ${d(rcFmt(p.offerDate))} | joining ${d(rcFmt(p.doj))}`)); });
+      K.hires.filter(p=>p.recruiter===x.name).slice(0,15).forEach(p=>line(`- ${/join/i.test(p.stage)?"joined":"offer"}: ${p.name} | ${p.title} | offer ${d(rcFmt(p.offerDate))} | joining ${d(rcFmt(p.doj))}`)); });
     if(G) G.names.filter(nameHit).slice(0,2).forEach(n=>{ const R=G.roles.filter(r=>r.recruiter===n);
       line(`\n### IndiGo TA recruiter ${n}: ${R.filter(r=>r.st==="open").length} open roles, ${R.filter(r=>r.risk).length} at risk, ${R.filter(r=>r.st==="offered").length} offers in progress, ${R.filter(r=>r.st==="joined").length} joined`);
       R.filter(r=>r.st==="open"||r.st==="offered").slice(0,20).forEach(r=>line(`- ${r.st}: ${r.title} | ${r.positions||1} pos | ${d(r.tat)} days | ${d(r.location)}${r.risk?" | at risk":""}`)); });
@@ -5904,7 +5912,7 @@ function wrData(ym){
   const inM=x=>(x||"").startsWith(ym), pos=a=>a.reduce((t,r)=>t+(Number(r.positions)||1),0), isBill=x=>/^(partially\s*)?billable/i.test(String(x||"").trim());
   const D=dmRows(), BU=D.filter(r=>r.status==="Closed"&&r.source==="Bench"&&inM(r.joinDate||r.closed));
   const C=rcCompute(), K=C?rcClosure(C,ym):null, G=igCompute(), X=G?igStats(G,ym):null;
-  let nb=0; if(C){ const rb=new Map(C.roles.map(r=>[r.key,r])); nb+=K.people.filter(p=>p.joined&&inM(p.doj)&&isBill((rb.get(p.role)||{}).billable)).length; }
+  let nb=0; if(C){ const rb=new Map(C.roles.map(r=>[r.key,r])); nb+=K.hires.filter(p=>p.joined&&inM(p.doj)&&isBill((rb.get(p.role)||{}).billable)).length; }
   if(X) nb+=pos(X.joinedM.filter(r=>isBill(r.billable)));
   const fast=[]; if(K) K.people.filter(p=>p.joined&&inM(p.doj)&&p.joinTat!=null&&p.joinTat>=0).forEach(p=>fast.push({who:p.recruiter,role:p.title,client:p.account,d:p.joinTat}));
   if(X) X.joinedM.filter(r=>r.tat!=null&&r.tat>=0).forEach(r=>fast.push({who:r.recruiter,role:r.title,client:"IndiGo",d:r.tat}));
@@ -6108,7 +6116,7 @@ S.inboxDone={}; S.homeRole=null;
 function homeNumbers(){
   const today=rcToday(), ym=today.slice(0,7), inM=x=>(x||"").startsWith(ym), isBill=x=>/^(partially\s*)?billable/i.test(String(x||"").trim());
   const C=rcCompute(), G=igCompute(); let nb=0;
-  if(C){ const K=rcClosure(C,ym), rb=new Map(C.roles.map(r=>[r.key,r])); nb+=K.people.filter(p=>p.joined&&inM(p.doj)&&isBill((rb.get(p.role)||{}).billable)).length; }
+  if(C){ const K=rcClosure(C,ym), rb=new Map(C.roles.map(r=>[r.key,r])); nb+=K.hires.filter(p=>p.joined&&inM(p.doj)&&isBill((rb.get(p.role)||{}).billable)).length; }
   if(G) nb+=G.roles.filter(r=>r.st==="joined"&&inM(r.closed)&&isBill(r.billable)).reduce((t,r)=>t+(r.positions||1),0);
   const bu=dmRows().filter(r=>r.status==="Closed"&&r.source==="Bench"&&inM(r.joinDate||r.closed)).reduce((t,r)=>t+(Number(r.positions)||1),0);
   return {nb,bu};
