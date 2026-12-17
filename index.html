@@ -2517,9 +2517,11 @@ function buClosuresAll(){
   const out=S.buClosures.map(c=>Object.assign({via:"Closed on site"},c));
   const ta=S.ta&&Array.isArray(S.ta.cands)?S.ta.cands:[];
   const roles=new Map(((S.ta&&S.ta.roles)||[]).map(r=>[r.key,r]));
-  ta.forEach(c=>{ if(!(c.empId||/bench|internal/i.test(c.source||""))) return; if(!/offer|join/i.test(c.stage)) return;
-    const r=roles.get(c.role)||{}; if(out.some(x=>x.empId&&c.empId&&String(x.empId)===String(c.empId))) return;
-    out.push({empId:c.empId||"",name:c.name,role:r.title||c.role.split("|")[0].trim(),account:r.account||"",recruiter:r.recruiter||"",date:c.offerDate||c.date||"",via:"TA tracker"}); });
+  // bench hires from the TA tracker: Employee ID or Source says bench, the role's Joining Source is Bench, or a bench-hiring account (CBO)
+  ta.forEach(c=>{ const r=roles.get(c.role)||{}, viaRole=dmNormSrc(r.joinSrc)==="Bench"||rcBenchAcct(r.account);
+    if(!(c.empId||/bench|internal/i.test(c.source||"")||viaRole||rcSrc(c)==="Bench")) return; if(!/offer|join/i.test(c.stage)||/declin|drop|reject|withdr|revok|back ?out|not join|no ?show/i.test(c.stage)) return;
+    if(out.some(x=>(x.empId&&c.empId&&String(x.empId)===String(c.empId))||(!c.empId&&x.name&&String(x.name).trim().toLowerCase()===String(c.name).trim().toLowerCase()))) return;
+    out.push({empId:c.empId||"",name:c.name,role:r.title||c.role.split("|")[0].trim(),account:r.account||"",recruiter:r.recruiter||"",date:c.doj||c.offerDate||c.date||"",via:"TA tracker"}); });
   return out.sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
 function buEmpByKey(id){ const k=keyOf(id); return S.emps.find(e=>e._key===k)||null; }
