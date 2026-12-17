@@ -77,6 +77,8 @@ module.exports = async function handler(req, res) {
       if (!CRON_SECRET) return fail(res, 503, "setup", "Add CRON_SECRET in Vercel so the scheduled send can run.");
       if (!same(req.headers.authorization, "Bearer " + CRON_SECRET)) return fail(res, 401, "auth", "Not allowed.");
     }
+    // the daily Teams sourcing report rides on this weekday cron (posts once a day, never blocks the nudges)
+    if (!test && !now) await require("./sourcing-teams").daily().catch(() => {});
 
     const cfg = (await readDoc("app/nudges")) || {};
     const saved = await readDoc("report/nudges");
