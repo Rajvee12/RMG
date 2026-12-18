@@ -2779,7 +2779,7 @@ function dmParseWb(wb,{pf="",defaultPf="",origin,tab=""}={}){
     { const t=String(g("status")).toLowerCase(); if(!it.stage&&/join/.test(t)) it.stage="Joined"; else if(!it.stage&&/offer|accept/.test(t)) it.stage="Offered"; }
     if(c.joinDate){ const jd=rcDate(g("joinDate")); if(jd) it.joinDate=jd; else if(String(g("joinDate")).trim()) it.joinPending=true; } // e.g. "Immediate"
     if(!it.source&&String(g("source")).trim()){ it.source="Vendor"; if(!it.vendor) it.vendor=String(g("source")).trim(); } // a named firm (e.g. Edgematics)
-    if(taRaw){ if(/fulfil/.test(rawSt)){ it.status="Closed"; it.stage="Joined"; } else if(/offer/.test(rawSt)){ it.status="Closed"; it.stage="Offered"; } }
+    if(taRaw){ if(/fulfil|^joined/.test(rawSt)){ it.status="Closed"; it.stage="Joined"; } else if(/offer/.test(rawSt)){ it.status="Closed"; it.stage="Offered"; } }
     if(it.vendor&&!it.source) it.source="Vendor"; if(it.status==="Closed"&&!it.closed) it.closed=it.joinDate||(c.joinDate?"":rcToday());
     const line=String(g("line")).trim();
     it.id=(line?portfolio+"|"+line:(portfolio+"|"+role+"|"+it.location+"|"+it.start+"|"+(it.empId||it.filledBy||""))).toLowerCase().replace(/[^a-z0-9|]+/g,"-");
@@ -3934,7 +3934,7 @@ function igCompute(){
   const D=S.taIg; if(!D||!Array.isArray(D.roles)) return null;
   const today=rcToday();
   const roles=D.roles.map(r=>{ const s=String(r.status||"").trim();
-    const st=/^fulfil/i.test(s)?"joined":/^offer/i.test(s)?"offered":/^cancel/i.test(s)?"cancelled":/^closed/i.test(s)?"lost":/hold/i.test(s)?"hold":"open";
+    const st=/^(fulfil|joined)/i.test(s)?"joined":/^offer/i.test(s)?"offered":/^cancel/i.test(s)?"cancelled":/^closed/i.test(s)?"lost":/hold/i.test(s)?"hold":"open";
     const end=["joined","lost","cancelled"].includes(st)&&r.closed?r.closed:today;
     const tat=r.posted?rcDays(r.posted,end):null, lim=r.targetDays||IG_RISK_DAYS;
     const risk=st==="open"&&((r.targetDate&&today>r.targetDate)||(tat!=null&&tat>lim));
