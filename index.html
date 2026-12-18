@@ -3245,7 +3245,7 @@ function renderDemand(){
 
 /* ---------- Recruiters (fed by the TA Team Hiring Tracker) ---------- */
 S.rc={view:"team",sel:null,team:"ig"}; S.ta=null; S.taHist=null; S.taIg=null; S.mailIg=null;
-const RC_DONE=["closed","fulfilled","on hold"];
+const RC_DONE=["closed","fulfilled","on hold","joined"];
 const rcIsDone=st=>{ const t=String(st||"").toLowerCase().replace(/:$/,"").trim(); return RC_DONE.includes(t)||/^(closed|fulfilled|filled|on[\s-]*hold)\b/.test(t); };
 const rcPad=n=>String(n).padStart(2,"0");
 const rcToday=()=>{ const d=new Date(); return `${d.getFullYear()}-${rcPad(d.getMonth()+1)}-${rcPad(d.getDate())}`; };
