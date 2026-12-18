@@ -4143,15 +4143,18 @@ function nudgeData(team,name){
   if(D.open&&!D.risk) D.badges.push(["✅","Nothing overdue"]);
   return D;
 }
-function nudgeHeadline(D){
+function nudgeHeadline(D,dl){
+  dl=dl||`${D.daysLeft} working day${D.daysLeft===1?"":"s"}`;
   const u=D.unit, one=u.replace(/s$/,"");
   if(D.done>=D.target&&D.done>0) return `You've hit your target of ${D.target} ${u} this month. Everything from here is a bonus. 🎉`;
   if(D.best&&D.done>D.best.n) return `${D.done} ${u} this month: that's a new personal best. Keep it going!`;
   if(D.week>0) return `${D.week} ${D.week===1?one:u} in the last 7 days. ${D.left} more and you've hit this month's target.`;
-  if(D.done>0) return `${D.done} ${D.done===1?one:u} so far this month. ${D.left} more to hit your target, with ${D.daysLeft} working days left.`;
-  return `A fresh scoreboard: ${D.target} ${u} is the target and there are ${D.daysLeft} working days to get there. The first one is the hardest. Let's get it.`;
+  if(D.done>0) return `${D.done} ${D.done===1?one:u} so far this month. ${D.left} more to hit your target, with ${dl} left.`;
+  return `A fresh scoreboard: ${D.target} ${u} is the target and there are ${dl} to get there. The first one is the hardest. Let's get it.`;
 }
-function nudgeHTML(D){
+function nudgeHTML(D,opt={}){
+  // opt.tokens: the server fills in the send day, working days left and the figures' time (the saved copy can be a day old)
+  const tk=!!opt.tokens, dl=tk?"%%DL%%":`${D.daysLeft} working day${D.daysLeft===1?"":"s"}`;
   const INK="#1C2453", MUTED="#5B6386", LINE="#E6E9F2", ACC=D.team==="ig"?"#3B4BDB":"#7B3FE4", ACC2=D.team==="ig"?"#1A9BC9":"#E0457B";
   const pct=D.target?Math.min(100,Math.round(D.done/D.target*100)):0, month=new Date(D.ym+"-01T00:00:00").toLocaleDateString("en-GB",{month:"long"});
   const day=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
@@ -4159,13 +4162,13 @@ function nudgeHTML(D){
   const delta=D.reachPrev?Math.round((D.reach-D.reachPrev)/D.reachPrev*100):null;
   let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:${INK};max-width:600px;margin:0 auto">`;
   h+=`<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr><td style="background:${ACC};background-image:linear-gradient(135deg,${ACC},${ACC2});border-radius:14px 14px 0 0;padding:22px 24px;color:#FFFFFF">`;
-  h+=`<div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.85">${esc(D.teamName)} · ${esc(day)}</div>`;
+  h+=`<div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.85">${esc(D.teamName)} · ${tk?"%%DAY%%":esc(day)}</div>`;
   h+=`<div style="font-size:24px;font-weight:800;margin:6px 0 8px">Good morning, ${esc(D.first)}! ☀️</div>`;
-  h+=`<div style="font-size:14.5px;line-height:1.5">${esc(nudgeHeadline(D))}</div></td></tr></table>`;
+  h+=`<div style="font-size:14.5px;line-height:1.5">${esc(nudgeHeadline(D,dl))}</div></td></tr></table>`;
   h+=`<div style="border:1px solid ${LINE};border-top:0;border-radius:0 0 14px 14px;padding:20px 24px">`;
   h+=`<div style="font-size:13px;color:${MUTED};margin-bottom:6px"><b style="color:${INK}">${month} target:</b> ${D.done} of ${D.target} ${D.unit}</div>`;
   h+=`<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-bottom:4px"><tr>${pct?`<td style="width:${pct}%;height:14px;background:${ACC};border-radius:7px 0 0 7px;font-size:0;line-height:0">&nbsp;</td>`:""}${pct<100?`<td style="height:14px;background:#EEF0F7;border-radius:${pct?"0 7px 7px 0":"7px"};font-size:0;line-height:0">&nbsp;</td>`:""}</tr></table>`;
-  h+=`<div style="font-size:12px;color:${MUTED};margin-bottom:16px">${pct}% there${D.left?` · ${D.left} to go · ${D.daysLeft} working day${D.daysLeft===1?"":"s"} left`:" · target reached"}</div>`;
+  h+=`<div style="font-size:12px;color:${MUTED};margin-bottom:16px">${pct}% there${D.left?` · ${D.left} to go · ${dl} left`:" · target reached"}</div>`;
   if(D.badges.length) h+=`<div style="margin-bottom:16px">${D.badges.map(([i,t])=>`<span style="display:inline-block;background:#F3EEFF;color:${INK};border:1px solid #E2D8FB;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;margin:0 6px 6px 0">${i} ${esc(t)}</span>`).join("")}</div>`;
   h+=`<table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr>${stat(D.joinsAll??D.done,"Total joins")}${stat(D.open,D.team==="ig"?"Open positions":"Open roles")}${stat(D.offers,D.team==="ig"?"Offers out":"Offers this month")}${stat(D.risk,"Past target")}</tr></table>`;
   h+=`<div style="font-size:16px;font-weight:800;margin:0 0 8px">Today's power moves 💪</div>`;
@@ -4177,7 +4180,7 @@ function nudgeHTML(D){
   if(D.teamDone) extra.push(`🙌 The ${esc(D.teamName)} team has ${D.teamDone} ${D.teamDone===1?D.unit.replace(/s$/,""):D.unit} this month${D.done?`, and ${D.share}% of them are yours`:""}.`);
   if(extra.length) h+=`<div style="margin-top:16px;padding:12px 14px;background:#F7F8FC;border-radius:10px;font-size:13px;line-height:1.7">${extra.join("<br>")}</div>`;
   h+=`<div style="margin-top:18px;padding:14px 16px;border-left:4px solid ${ACC2};background:#FFF8FB;font-size:14px;font-style:italic;line-height:1.5">"${esc(nudgeLine())}"</div>`;
-  h+=`<p style="font-size:11.5px;color:#8A90AD;margin:18px 0 0">Your numbers come from the ${D.team==="ig"?"IndiGo":"TA"} tracker as of today. If something looks wrong, update the tracker and it'll be right in the next nudge. Sent by the AIONOS RMG app.</p>`;
+  h+=`<p style="font-size:11.5px;color:#8A90AD;margin:18px 0 0">Your numbers come from the ${D.team==="ig"?"IndiGo":"TA"} tracker as of ${tk?"%%ASOF%%":"today"}. If something looks wrong, update the tracker and it'll be right in the next nudge. Sent by the AIONOS RMG app.</p>`;
   return h+`</div></div>`;
 }
 function nudgePeople(){
@@ -4190,7 +4193,7 @@ const nudgeSubject=D=>D.done>=D.target&&D.done>0?`🏆 ${D.first}, target smashe
 // saves every recruiter's nudge so the server can send them without anyone opening the site
 async function nudgePublish(force){
   if(S.viewer||S.shared||!S.canWrite||S.demoOn||!S.ready||!S.db||(!S.ta&&!S.taIg)) return;
-  const items={}; nudgePeople().forEach(p=>{ try{ const D=nudgeData(p.team,p.name); if(D) items[nudgeKey(p.team,p.name)]={subject:nudgeSubject(D),html:nudgeHTML(D)}; }catch(_){} });
+  const items={}; nudgePeople().forEach(p=>{ try{ const D=nudgeData(p.team,p.name); if(D) items[nudgeKey(p.team,p.name)]={subject:nudgeSubject(D),html:nudgeHTML(D,{tokens:true})}; }catch(_){} });
   const sig=JSON.stringify(items), old=S.nudgePub&&S.nudgePub.at?Date.now()-Date.parse(S.nudgePub.at):Infinity;
   if(!force&&S.nudgePub&&S.nudgePub.sig===sig&&old<6*36e5) return;
   const at=new Date().toISOString();
