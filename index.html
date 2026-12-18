@@ -1885,7 +1885,8 @@ function dqChecks(){
     {k:"ta",sev:taAge!=null&&taAge>7?"med":"ok",t:"TA tracker last loaded",why:taAge==null?"No TA tracker loaded yet.":`${taAge} day${taAge===1?"":"s"} ago.`,fix:"Recruiters → Update TA tracker, or link it under Linked files.",count:taAge==null?1:taAge>7?1:0,go:()=>go("recruit")}];
 }
 /* ---------- Leadership view: a read-only summary; people on the viewer list see only this ---------- */
-S.viewers=[];
+S.viewers=[]; S.roList=[]; S.ro=false;
+async function saveRo(list){ await S.db.doc("app/readonly").set({emails:list}); S.roList=list; }
 async function saveViewers(list){ await S.db.doc("app/viewers").set({emails:list}); S.viewers=list; }
 // The totals behind the Leadership view: counts only, no names or IDs (safe to share by link)
 function leaderData(){
@@ -2070,6 +2071,18 @@ function renderLeader(){
       el("p",{class:"hint"},"People on this list land on this page when they sign in and can't open anything else or change data. They sign in with their own @aionos.ai account."),
       S.viewers.length?el("ul",{style:"margin:0 0 12px 18px;line-height:1.9"},...S.viewers.map(m=>el("li",null,m," ",el("button",{class:"btn ghost",style:"padding:2px 8px;margin-left:6px",onclick:()=>rm(m)},"Remove")))):el("p",{class:"hint"},"Nobody yet."),
       el("div",{style:"display:flex;gap:8px;max-width:520px"},inp,el("button",{class:"btn primary",onclick:addV},"Add viewer"))));
+    // view-only access to the whole site (e.g. recruiters)
+    const rinp=el("input",{class:"inp",type:"email",placeholder:"name@aionos.ai (one or more, separated by commas)"});
+    const addR=async()=>{ const ms=rinp.value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+      if(!ms.length) return; const bad=ms.find(m=>!m.endsWith("@"+ALLOWED_DOMAIN)); if(bad){ toast("Use @"+ALLOWED_DOMAIN+" emails only: "+bad); return; }
+      if(ms.includes(S.me)){ toast("That's you. You'd lose edit access."); return; }
+      const add=ms.filter(m=>!S.roList.includes(m)); if(!add.length){ toast("Already on the list."); return; }
+      try{ await saveRo([...S.roList,...add]); rinp.value=""; toast(`${add.length} added. They can see everything but can't change anything.`); renderLeader(); }catch(err){ toast(writeErr(err)); } };
+    const rmR=async m=>{ try{ await saveRo(S.roList.filter(x=>x!==m)); toast(`${m} can edit again.`); renderLeader(); }catch(err){ toast(writeErr(err)); } };
+    parts.push(el("div",{class:"panel",style:"margin-top:18px"},el("h3",{style:"margin-top:0"},"View-only access (full site)"),
+      el("p",{class:"hint"},"People on this list (for example recruiters) can open every page, like bench, people and demand, but can't change, upload or delete anything. They sign in with their own @aionos.ai account."),
+      S.roList.length?el("ul",{style:"margin:0 0 12px 18px;line-height:1.9"},...S.roList.map(m=>el("li",null,m," ",el("button",{class:"btn ghost",style:"padding:2px 8px;margin-left:6px",onclick:()=>rmR(m)},"Remove")))):el("p",{class:"hint"},"Nobody yet."),
+      el("div",{style:"display:flex;gap:8px;max-width:620px"},rinp,el("button",{class:"btn primary",onclick:addR},"Add view-only"))));
   }
   box.replaceChildren(...parts);
 }
@@ -2388,6 +2401,7 @@ async function cvAttach(e,file,text){
   if(file.size>CV_MAX) throw userErr(`${file.name} is over 10 MB.`);
   if(text==null) text=await cvText(file);
   const skills=cvSkills(text), safe=file.name.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-80), path=`${e._key}/${Date.now()}-${safe}`;
+  if(S.ro) throw userErr("You have view-only access.");
   const {error}=await sb.storage.from(CV_BUCKET).upload(path,file,{upsert:true,contentType:file.type||"application/octet-stream"});
   if(error) throw userErr(/bucket not found|not found/i.test(error.message||"")?"CV storage isn't set up in Supabase yet (bucket \"cvs\").":/row-level|policy|unauthor/i.test(error.message||"")?"Supabase refused the upload: the CV storage policies aren't set up.":`Upload failed: ${error.message}`);
   const raw=cvRaw(e); if(raw.cvPath&&raw.cvPath!==path) sb.storage.from(CV_BUCKET).remove([raw.cvPath]).catch(()=>{});
@@ -5181,13 +5195,14 @@ function makeLedgerDb(){
   const snap=d=>({exists:d!=null, data:()=>d});
   const emit=(path,d)=>{ cache.set(path,d); (listeners.get(path)||[]).forEach(fn=>{ try{ fn(snap(d)); }catch(_){} }); };
   async function fetchDoc(path){ const {data,error}=await sb.from("ledger_docs").select("data").eq("path",path).maybeSingle(); if(error) throw sbErr(error); return data?data.data:null; }
+  const roBlock=()=>{ if(S.ro) throw {code:"invalid_argument",message:"view only"}; };
   return {
     async preload(){ const {data,error}=await sb.from("ledger_docs").select("path,data"); if(error) throw sbErr(error); (data||[]).forEach(r=>cache.set(r.path,r.data)); },
     refresh(path){ if(listeners.has(path)) fetchDoc(path).then(d=>emit(path,d)).catch(()=>{}); },
     async get(path){ const d=await fetchDoc(path); if(JSON.stringify(d)!==JSON.stringify(cache.get(path))) emit(path,d); return d; },
     doc(path){ return {
-      async set(obj){ const {error}=await sb.from("ledger_docs").upsert({path,data:obj}); if(error) throw sbErr(error); emit(path,obj); },
-      async update(obj){ const {error}=await sb.rpc("ledger_merge",{p_path:path,p_patch:obj}); if(error) throw sbErr(error); try{ emit(path,await fetchDoc(path)); }catch(_){} },
+      async set(obj){ roBlock(); const {error}=await sb.from("ledger_docs").upsert({path,data:obj}); if(error) throw sbErr(error); emit(path,obj); },
+      async update(obj){ roBlock(); const {error}=await sb.rpc("ledger_merge",{p_path:path,p_patch:obj}); if(error) throw sbErr(error); try{ emit(path,await fetchDoc(path)); }catch(_){} },
       onSnapshot(fn,onErr){ if(!listeners.has(path)) listeners.set(path,[]); listeners.get(path).push(fn);
         if(cache.has(path)) fn(snap(cache.get(path))); else fetchDoc(path).then(d=>{ cache.set(path,d); fn(snap(d)); }).catch(e=>onErr&&onErr(e)); }
     };}
@@ -5548,7 +5563,7 @@ function copilotPage(){
   const T=TITLES[S.tab]?TITLES[S.tab][0]:S.tab, bits=[`page "${T}"`];
   if(S.tab==="recruit"){ const ig=S.rc.team==="ig"; bits.push(ig?"team IndiGo TA":"team AIONOS TA",`view ${ig?(S.rc.igView||"report"):(S.rc.view||"team")}`); const who=ig?S.rc.igRec:S.rc.sel; if(who) bits.push(`recruiter ${who}`); }
   if(S.month) bits.push(`month ${S.month}`);
-  bits.push(S.viewer?"role leadership viewer":S.canWrite?"role editor":"role view only");
+  bits.push(S.viewer?"role leadership viewer":S.ro?"role view-only user":S.canWrite?"role editor":"role view only");
   return bits.join(", ");
 }
 function copilotGuide(){
@@ -5702,6 +5717,8 @@ async function startData(){
   { const r=await sb.auth.getSession(); S.me=((r&&r.data&&r.data.session&&r.data.session.user&&r.data.session.user.email)||"").toLowerCase(); acctSync(); }
   S.db=ledgerDb; S.canWrite=true;
   try{ const v=await ledgerDb.get("app/viewers"); S.viewers=(v&&Array.isArray(v.emails))?v.emails.map(x=>String(x).toLowerCase()):[]; }catch(_){}
+  try{ const v=await ledgerDb.get("app/readonly"); S.roList=(v&&Array.isArray(v.emails))?v.emails.map(x=>String(x).toLowerCase()):[]; }catch(_){}
+  if(S.me&&S.roList.includes(S.me)&&!AI_ADMINS.includes(S.me)){ S.ro=true; S.canWrite=false; document.body.classList.add("readonly"); setTimeout(()=>toast("You have view-only access: you can see everything but not change it."),1200); }
   if(lgMode==="leader"&&!lgModeGet()) lgModeSet("leader"); // already signed in and opened the leadership link
   if((S.me&&S.viewers.includes(S.me))||lgModeGet()==="leader"){ S.viewer=true; S.canWrite=false; document.body.classList.add("viewer"); go("leader"); } S.sample=async(input,opts={})=>{ voiceStop();
     const q=([...input].reverse().find(m=>m.role==="user"&&typeof m.content==="string")||{}).content||"";
@@ -5739,6 +5756,7 @@ async function startData(){
   setInterval(()=>nudgePublish(false),600e3); setTimeout(()=>nudgePublish(false),50e3);
   // TA tracker joiners are no longer added to the People directory (it comes from the employee master only)
   ledgerDb.doc("app/viewers").onSnapshot(s=>{ const d=s.exists?s.data():null; S.viewers=(d&&Array.isArray(d.emails))?d.emails.map(x=>String(x).toLowerCase()):[]; if(S.tab==="leader") renderLeader(); },()=>{});
+  ledgerDb.doc("app/readonly").onSnapshot(s=>{ const d=s.exists?s.data():null; S.roList=(d&&Array.isArray(d.emails))?d.emails.map(x=>String(x).toLowerCase()):[]; if(S.tab==="leader") renderLeader(); },()=>{});
   ledgerDb.doc("app/linked-files").onSnapshot(s=>{ const d=s.exists?s.data():null; S.lf=(d&&d.files)||{}; if(S.tab==="manage") renderLinkedFiles(); },()=>{});
   ledgerDb.doc("demand/links").onSnapshot(s=>{ const d=s.exists?s.data():null; S.dmLinks=(d&&Array.isArray(d.links))?d.links:[]; if(S.tab==="demand") renderDemand(); },()=>{});
   setTimeout(dmLinksAuto,3000);
