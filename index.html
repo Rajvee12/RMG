@@ -3245,7 +3245,7 @@ function renderDemand(){
 
 /* ---------- Recruiters (fed by the TA Team Hiring Tracker) ---------- */
 S.rc={view:"team",sel:null,team:"ig"}; S.ta=null; S.taHist=null; S.taIg=null; S.mailIg=null;
-const RC_DONE=["closed","fulfilled","on hold"];
+const RC_DONE=["closed","fulfilled","on hold","joined"];
 const rcIsDone=st=>{ const t=String(st||"").toLowerCase().replace(/:$/,"").trim(); return RC_DONE.includes(t)||/^(closed|fulfilled|filled|on[\s-]*hold)\b/.test(t); };
 const rcPad=n=>String(n).padStart(2,"0");
 const rcToday=()=>{ const d=new Date(); return `${d.getFullYear()}-${rcPad(d.getMonth()+1)}-${rcPad(d.getDate())}`; };
@@ -6184,13 +6184,13 @@ function renderHome(){
     const today=rcToday(), ym=today.slice(0,7), wk=isoLocal(new Date(Date.now()-6*864e5)), inM=x=>(x||"").startsWith(ym);
     const isTa=taNames.includes(recName), D=isTa?S.ta:S.taIg, acts=((D&&D.acts)||[]).filter(a=>a.recruiter===recName);
     const reachW=acts.filter(a=>a.date&&a.date>=wk).reduce((t,a)=>t+(a.reach||0),0), loggedToday=acts.some(a=>a.date===today);
-    let open=0,risk=[],joinedM=0,soon=[],report=()=>{};
+    let open=0,openR=0,risk=[],joinedM=0,soon=[],report=()=>{};
     if(isTa){ const x=C.list.find(y=>y.name===recName), K=rcClosure(C,ym), rec=K.rec.find(r=>r.name===recName)||{};
-      open=x.openPos; risk=x.roles.filter(r=>!r.done&&(String(r.health).toLowerCase()==="red"||r.overTarget)).map(r=>({t:r.title,c:r.account,d:r.tat}));
+      open=x.openPos; openR=x.open; risk=x.roles.filter(r=>!r.done&&(String(r.health).toLowerCase()==="red"||r.overTarget)).map(r=>({t:r.title,c:r.account,d:r.tat}));
       joinedM=rec.joinsM||0; soon=K.dueJoins.filter(p=>p.recruiter===recName).map(p=>({t:p.name,s:`${p.title} · joins ${rcFmt(p.doj)}`}));
       report=()=>{ S.rc.team="ta"; S.rc.sel=recName; S.rc.view="team"; go("recruit"); }; }
     else if(G){ const R=G.roles.filter(r=>r.recruiter===recName), pos=a=>a.reduce((t,r)=>t+(r.positions||1),0);
-      open=pos(R.filter(r=>r.st==="open")); risk=R.filter(r=>r.risk).map(r=>({t:r.title,c:"IndiGo",d:r.tat})); joinedM=pos(R.filter(r=>r.st==="joined"&&inM(r.closed)));
+      open=pos(R.filter(r=>r.st==="open")); openR=R.filter(r=>r.st==="open").length; risk=R.filter(r=>r.risk).map(r=>({t:r.title,c:"IndiGo",d:r.tat})); joinedM=pos(R.filter(r=>r.st==="joined"&&inM(r.closed)));
       soon=R.filter(r=>r.st==="offered").map(r=>({t:r.title,s:"offer in progress"}));
       report=()=>{ S.rc.team="ig"; S.rc.igRec=recName; go("recruit"); }; }
     risk.sort((a,b)=>(b.d??0)-(a.d??0));
@@ -6198,7 +6198,7 @@ function renderHome(){
     const riskTbl=risk.length?el("div",{class:"twrap"},el("table",{class:"t",style:"min-width:0"},el("thead",null,el("tr",null,el("th",{class:"nosort"},"Role"),el("th",{class:"nosort"},"Client"),el("th",{class:"nosort num"},"Days open"))),
       el("tbody",null,...risk.slice(0,12).map(r=>el("tr",null,el("td",null,el("b",null,r.t)),el("td",null,r.c||"—"),el("td",{class:"num"},r.d??"—")))))):el("p",{class:"hint",style:"margin:0"},"Nothing at risk. Nice work.");
     box.replaceChildren(...head,
-      kpis([[fmt(open),"Open positions","Mine"],[fmt(risk.length),"Roles at risk","Past target or SLA",risk.length?"var(--bad)":"var(--good)"],[fmt(joinedM),"Joined this month",""],[fmt(reachW),"Reach-outs this week",loggedToday?"Logged today ✓":"Not logged today",loggedToday?"":"var(--warn)"]]),
+      kpis([[fmt(openR),"Open roles",`${fmt(open)} position${open===1?"":"s"}`],[fmt(risk.length),"Roles at risk","Past target or SLA",risk.length?"var(--bad)":"var(--good)"],[fmt(joinedM),"Joined this month",""],[fmt(reachW),"Reach-outs this week",loggedToday?"Logged today ✓":"Not logged today",loggedToday?"":"var(--warn)"]]),
       el("div",{class:"home-grid"},
         el("div",{class:"panel"},el("h3",{style:"margin-top:0"},"Roles needing attention"),riskTbl),
         el("div",{class:"panel"},el("h3",{style:"margin-top:0"},isTa?"Joining in the next 7 days":"Offers in progress"),
