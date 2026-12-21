@@ -2120,7 +2120,7 @@ function ldEmailHTML(){
   const ig=G?{joinW:pos(G.roles.filter(r=>r.st==="joined"&&r.closed&&r.closed>=wk&&r.closed<=today)),joinM:pos(X.joinedM),off:pos(X.offered),open:pos(X.open),
     win:(()=>{ const w=pos(X.joined)+pos(X.offered), dd=w+pos(X.lost); return dd?Math.round(w/dd*100):null; })()}:null;
   // new billable joiners: joinings whose role is marked Billable in the tracker's Billable / Non-Billable column
-  const isBill=x=>/^(partially\s*)?billable/i.test(String(x||"").trim()), isNon=x=>/non/i.test(String(x||""));
+  const isBill=x=>billKind(x)==="bill", isNon=x=>billKind(x)==="non";
   const roleBy=C?new Map(C.roles.map(r=>[r.key,r])):new Map(), inW=x=>!!x&&x>=wk&&x<=today, inM=x=>(x||"").startsWith(ym);
   const nb=[]; // {team,client,bill,week,month,n}
   if(C) K.hires.filter(p=>p.joined&&(inM(p.doj)||inW(p.doj))).forEach(p=>{ const r=roleBy.get(p.role)||{}; nb.push({team:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,week:inW(p.doj),month:inM(p.doj),n:1}); });
@@ -2219,14 +2219,20 @@ async function ldTestAuto(){
     toast(`Test of the Monday send sent to ${(j.to||[]).join(", ")}. Check your inbox.`);
   }catch(e){ toast(e.message||"Couldn't run the test."); }
 }
+// Billable column as typed in the trackers: "Billable", "billable ", "biilable", "Non Billable", "Non- billable"... "Billable / Non-Billable" (the heading) is not a marking
+function billKind(x){ const t=String(x||"").toLowerCase().replace(/[^a-z]/g,""); if(!t||/^billablenonbillable$/.test(t)) return ""; if(/^non/.test(t)) return "non"; if(/^(partially)?bi+l+a?ble/.test(t)) return "bill"; return ""; }
 // Billable additions, last 3 months: new billable joiners (AIONOS TA + IndiGo TA, by joining date) and people placed from bench, per month. Counts only.
 function blData(n=3){
   const today=rcToday(), d0=new Date(today+"T00:00:00Z"), months=[];
   for(let i=n-1;i>=0;i--){ const d=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()-i,1)); months.push(d.toISOString().slice(0,7)); }
-  const isBill=x=>/^(partially\s*)?billable/i.test(String(x||"").trim()), isNon=x=>/non/i.test(String(x||""));
-  const C=rcCompute(), K=C?rcClosure(C,months[months.length-1]):null, roleBy=C?new Map(C.roles.map(r=>[r.key,r])):new Map(), G=igCompute();
+  const isBill=x=>billKind(x)==="bill", isNon=x=>billKind(x)==="non";
+  const C=rcCompute(), K=C?rcClosure(C,months[months.length-1]):null, G=igCompute();
+  // the pipeline's Role can differ from the Master's in capitals and spaces: match loosely
+  const rkN=k=>String(k||"").toLowerCase().split("|").map(x=>x.replace(/\s+/g," ").trim()).filter((x,i,a)=>x&&a.indexOf(x)===i).join("|");
+  const roleBy=new Map(); if(C) C.roles.forEach(r=>{ roleBy.set(r.key,r); if(!roleBy.has(rkN(r.key))) roleBy.set(rkN(r.key),r); });
+  const roleOf=k=>roleBy.get(k)||roleBy.get(rkN(k))||{};
   const rows=[]; // {m,kind:"ta"|"ig"|"bench",client,bill,n}
-  if(K) K.hires.filter(p=>p.joined&&p.doj).forEach(p=>{ const m=p.doj.slice(0,7); if(!months.includes(m)) return; const r=roleBy.get(p.role)||{}; rows.push({m,kind:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,n:1,name:p.name,role:p.title||r.title||"",rec:p.recruiter||"",date:p.doj,how:p.src||""}); });
+  if(K) K.hires.filter(p=>p.joined&&p.doj).forEach(p=>{ const m=p.doj.slice(0,7); if(!months.includes(m)) return; const r=roleOf(p.role); rows.push({m,kind:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,n:1,name:p.name,role:p.title||r.title||"",rec:p.recruiter||"",date:p.doj,how:p.src||""}); });
   if(G){ const igC=((S.taIg&&S.taIg.cands)||[]).filter(c=>/join/i.test(c.stage||""));
     G.roles.filter(r=>r.st==="joined"&&r.closed).forEach(r=>{ const m=r.closed.slice(0,7); if(!months.includes(m)) return; const n=r.positions||1, named=igC.filter(c=>c.role===r.key).slice(0,n);
       const base={m,kind:"ig",client:"IndiGo",bill:r.billable,role:r.title,rec:r.recruiter||"",date:r.closed,how:r.joinSrc||""};
