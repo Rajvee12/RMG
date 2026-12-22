@@ -754,32 +754,32 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
 /* ===== RMG Wrapped: story-style monthly recap ===== */
 .wrapd{position:fixed;inset:0;z-index:135;background:#05060F;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--display)}
 .wrapd[hidden]{display:none}
-.wr-bars{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(440px,92vw);display:flex;gap:4px;z-index:3}
+.wr-bars{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(480px,94vw);display:flex;gap:4px;z-index:3}
 .wr-bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
 .wr-bars i b{display:block;height:100%;width:0;background:#fff}
 .wr-bars i.done b{width:100%}.wr-bars i.on b{animation:wrfill var(--d,6s) linear forwards}
 @keyframes wrfill{to{width:100%}}
-.wr-top{position:absolute;top:26px;left:50%;transform:translateX(-50%);width:min(440px,92vw);display:flex;align-items:center;gap:8px;z-index:3;font-family:var(--ui)}
-.wr-logo{font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;opacity:.85;margin-right:auto}
-.wr-top select,.wr-top button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:5px 10px;font:600 12px var(--ui);cursor:pointer}
+.wr-top{position:absolute;top:26px;left:50%;transform:translateX(-50%);width:min(480px,94vw);display:flex;align-items:center;gap:8px;z-index:3;font-family:var(--ui)}
+.wr-logo{font-size:13px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;opacity:.85;margin-right:auto}
+.wr-top select,.wr-top button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:6px 12px;font:600 14px var(--ui);cursor:pointer}
 .wr-top select option{color:#111}
 .wr-top{min-width:0}.wr-logo{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wr-top select{min-width:0;max-width:46%}.wr-top button{flex:none;white-space:nowrap}
 @media (max-width:480px){.wr-logo{display:none}.wr-top select{margin-right:auto}.wr-dl-t{display:none}}
-.wr-stage{position:relative;width:min(440px,92vw);height:min(780px,86vh);border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.wr-stage{position:relative;width:min(480px,94vw);height:min(780px,86vh);border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
 .wr-card{position:absolute;inset:0;padding:84px 28px 56px;display:flex;flex-direction:column;justify-content:center;opacity:0;transform:scale(.97);transition:opacity .45s,transform .45s;overflow:hidden;box-sizing:border-box}
 .wr-card>*{max-width:100%;position:relative;overflow-wrap:anywhere;word-break:normal}
 .wr-card .big{font-size:52px;font-weight:800;line-height:1.08;margin:.2em 0}
 .wr-card .n{white-space:nowrap}
 .wr-card .row{row-gap:12px}.wr-card .row div{min-width:0}
 .wr-card.on{opacity:1;transform:none}
-.wr-card .k{font:700 12px var(--ui);letter-spacing:.2em;text-transform:uppercase;opacity:.85}
-.wr-card .h{font-size:clamp(26px,6.4vw,34px);font-weight:700;line-height:1.15;margin:.5em 0 .4em}
+.wr-card .k{font:700 15px var(--ui);letter-spacing:.16em;text-transform:uppercase;opacity:.95}
+.wr-card .h{font-size:clamp(28px,7vw,38px);font-weight:700;line-height:1.15;margin:.5em 0 .4em}
 .wr-card .n{font-size:clamp(70px,22vw,112px);font-weight:800;line-height:.95;letter-spacing:-.03em}
-.wr-card .u{font-size:20px;font-weight:600;opacity:.9;margin-top:.2em}
-.wr-card .p{font:500 15px/1.5 var(--ui);opacity:.92;margin-top:1.1em}
-.wr-card .row{display:flex;gap:22px;margin-top:1.2em;flex-wrap:wrap}.wr-card .row div{font:600 13px var(--ui);opacity:.9}.wr-card .row b{display:block;font:800 34px var(--display)}
-.wr-card .tag{position:absolute;left:28px;right:28px;bottom:22px;font:700 11px var(--ui);letter-spacing:.16em;opacity:.7}
+.wr-card .u{font-size:24px;font-weight:600;opacity:1;margin-top:.2em}
+.wr-card .p{font:500 19px/1.5 var(--ui);opacity:1;margin-top:1.1em}
+.wr-card .row{display:flex;gap:22px;margin-top:1.2em;flex-wrap:wrap}.wr-card .row div{font:600 16px var(--ui);opacity:1}.wr-card .row b{display:block;font:800 38px var(--display)}
+.wr-card .tag{position:absolute;left:28px;right:28px;bottom:22px;font:700 13px var(--ui);letter-spacing:.12em;opacity:.85}
 .wr-card .blob{position:absolute;border-radius:50%;filter:blur(2px);opacity:.35}
 .wr-nav{position:absolute;top:0;bottom:0;width:30%;background:none;border:0;cursor:pointer;z-index:2}
 .wr-prev{left:0}.wr-next{right:0}
@@ -5973,7 +5973,10 @@ function wrFit(card){
     const over=()=>x.scrollWidth>Math.min(W,x.clientWidth||W)+1||(x.classList.contains("n")&&x.getBoundingClientRect().width>W);
     while(over()&&fs>16&&guard++<40){ fs-=2; x.style.fontSize=fs+"px"; } });
   // whole card too tall (small phones): scale every text block down together
-  let k=0; while(card.scrollHeight>card.clientHeight+1&&k++<12){ card.querySelectorAll(".h,.n,.big,.u,.p,.row b").forEach(x=>{ x.style.fontSize=(parseFloat(getComputedStyle(x).fontSize)*0.92)+"px"; }); }
+  // measure only the text blocks: the decorative blobs and the footer tag sit outside the flow and must not count
+  const cs=getComputedStyle(card), avail=card.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  const used=()=>[...card.children].filter(x=>getComputedStyle(x).position!=="absolute").reduce((t,x)=>{ const m=getComputedStyle(x); return t+x.getBoundingClientRect().height+parseFloat(m.marginTop)+parseFloat(m.marginBottom); },0);
+  let k=0; while(used()>avail+1&&k++<12){ card.querySelectorAll(".h,.n,.big,.u,.p,.row b").forEach(x=>{ x.style.fontSize=(parseFloat(getComputedStyle(x).fontSize)*0.92)+"px"; }); }
 }
 function wrCount(card){ card.querySelectorAll("[data-c]").forEach(x=>{ const to=Number(x.dataset.c)||0, pre=x.dataset.pre||"", t0=performance.now();
   const step=t=>{ const k=Math.min(1,(t-t0)/900), v=Math.round(to*(1-Math.pow(1-k,3))); x.textContent=pre+fmt(v); if(k<1) requestAnimationFrame(step); }; requestAnimationFrame(step); }); }
