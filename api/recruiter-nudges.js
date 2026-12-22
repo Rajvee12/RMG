@@ -25,6 +25,15 @@ const okMail = a => { const m = /^[^@\s,;]+@([^@\s,;]+)$/.exec(String(a || "").t
 const okAionos = a => /^[^@\s,;]+@aionos\.ai$/i.test(String(a || "").trim());
 const istNow = () => new Date(Date.now() + 5.5 * 36e5);
 const istDate = (d = new Date()) => new Date(d.getTime() + 5.5 * 36e5).toISOString().slice(0, 10);
+// The saved nudges can be from the day before: fill in today's day, working days left and when the figures are from at send time
+function fillDay(html, savedAt) {
+  const t = istNow(), day = t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "");
+  const d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())), m = d.getUTCMonth(); let n = 0;
+  for (; d.getUTCMonth() === m; d.setUTCDate(d.getUTCDate() + 1)) { const w = d.getUTCDay(); if (w !== 0 && w !== 6) n++; }
+  const at = savedAt ? new Date(Date.parse(savedAt) + 5.5 * 36e5) : null;
+  const asof = at ? at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" }) : "the last update";
+  return String(html || "").split("%%DAY%%").join(day).split("%%DL%%").join(`${n} working day${n === 1 ? "" : "s"}`).split("%%ASOF%%").join(asof);
+}
 
 async function readDoc(path) {
   const r = await fetch(`${SB_URL}/rest/v1/ledger_docs?path=eq.${encodeURIComponent(path)}&select=data`, {
@@ -86,7 +95,7 @@ module.exports = async function handler(req, res) {
     if (test) {
       const key = String(req.query.key || ""), it = saved.items[key];
       if (!it) return fail(res, 404, "no_person", "No nudge saved for that recruiter yet.");
-      await sendOne(who, "", "[Test] " + it.subject, it.html, who);
+      await sendOne(who, "", "[Test] " + it.subject, fillDay(it.html, saved.at), who);
       return res.status(200).json({ ok: true, to: [who] });
     }
 
@@ -114,7 +123,7 @@ module.exports = async function handler(req, res) {
       if (!okMail(p.email)) { const why = `${p.email} is outside the allowed domains (add it to NUDGE_EXTRA_DOMAINS in Vercel)`; mark(key, false, why); skipped.push(`${name}: ${why}`); continue; }
       const it = saved.items[key];
       if (!it) { mark(key, false, "Not in the latest tracker"); skipped.push(`${name}: not in the latest tracker`); continue; }
-      try { await sendOne(String(p.email).toLowerCase(), cc, it.subject, it.html, who, bcc); sent++; mark(key, true, "Sent to " + String(p.email).toLowerCase()); }
+      try { await sendOne(String(p.email).toLowerCase(), cc, it.subject, fillDay(it.html, saved.at), who, bcc); sent++; mark(key, true, "Sent to " + String(p.email).toLowerCase()); }
       catch (e) { mark(key, false, e.message); skipped.push(`${name}: ${e.message}`); }
     }
     const stamp = { lastSent: new Date().toISOString(), lastCount: sent, lastRun: { at, sent, skipped: skipped.length ? `${skipped.length} not sent` : "" }, lastResults: Object.assign({}, cfg.lastResults || {}, results) };
