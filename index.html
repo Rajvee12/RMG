@@ -2054,7 +2054,7 @@ function renderLeader(){
         if(!confirm(`Send "People added to billable, last 3 months" to ${to.join(", ")}?`)) return;
         await mailReport(null,{to,cc:[]},`People added to billable, last 3 months (${new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})})`,()=>blHTML(blData()),false,"Billable report"); };
       parts.push(el("div",{class:"panel",style:"margin-top:18px"},el("h3",{style:"margin-top:0"},"People added to billable, last 3 months"),
-        el("p",{class:"hint"},`Month by month, candidate by candidate: new billable hires from both TA trackers and people placed from bench. ${BD.per.map(p=>`${new Date(p.m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short"})}: +${fmt(p.total)}`).join(" · ")}`),
+        el("p",{class:"hint"},`Month by month, candidate by candidate: new billable hires from the AIONOS TA tracker and people placed from bench. ${BD.per.map(p=>`${new Date(p.m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short"})}: +${fmt(p.total)}`).join(" · ")}`),
         el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center"},
           el("button",{class:"btn",onclick:()=>{ S.blPreview=!S.blPreview; renderLeader(); }},S.blPreview?"Hide preview":"Preview"),el("button",{class:"btn",onclick:blExcel},"Download Excel"),toI,el("button",{class:"btn primary",onclick:sendB},"Send")),
         ...(prevB?[prevB]:[]))); }
@@ -2226,24 +2226,20 @@ function blData(n=3){
   const today=rcToday(), d0=new Date(today+"T00:00:00Z"), months=[];
   for(let i=n-1;i>=0;i--){ const d=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()-i,1)); months.push(d.toISOString().slice(0,7)); }
   const isBill=x=>billKind(x)==="bill", isNon=x=>billKind(x)==="non";
-  const C=rcCompute(), K=C?rcClosure(C,months[months.length-1]):null, G=igCompute();
+  const C=rcCompute(), K=C?rcClosure(C,months[months.length-1]):null;
   // the pipeline's Role can differ from the Master's in capitals and spaces: match loosely
   const rkN=k=>String(k||"").toLowerCase().split("|").map(x=>x.replace(/\s+/g," ").trim()).filter((x,i,a)=>x&&a.indexOf(x)===i).join("|");
   const roleBy=new Map(); if(C) C.roles.forEach(r=>{ roleBy.set(r.key,r); if(!roleBy.has(rkN(r.key))) roleBy.set(rkN(r.key),r); });
   const roleOf=k=>roleBy.get(k)||roleBy.get(rkN(k))||{};
   const rows=[]; // {m,kind:"ta"|"ig"|"bench",client,bill,n}
   if(K) K.hires.filter(p=>p.joined&&p.doj).forEach(p=>{ const m=p.doj.slice(0,7); if(!months.includes(m)) return; const r=roleOf(p.role); rows.push({m,kind:"ta",client:p.account||r.account||"AIONOS",bill:r.billable,n:1,name:p.name,role:p.title||r.title||"",rec:p.recruiter||"",date:p.doj,how:p.src||""}); });
-  if(G){ const igC=((S.taIg&&S.taIg.cands)||[]).filter(c=>/join/i.test(c.stage||""));
-    G.roles.filter(r=>r.st==="joined"&&r.closed).forEach(r=>{ const m=r.closed.slice(0,7); if(!months.includes(m)) return; const n=r.positions||1, named=igC.filter(c=>c.role===r.key).slice(0,n);
-      const base={m,kind:"ig",client:"IndiGo",bill:r.billable,role:r.title,rec:r.recruiter||"",date:r.closed,how:r.joinSrc||""};
-      named.forEach(c=>rows.push(Object.assign({},base,{n:1,name:c.name,date:c.doj||c.date||r.closed})));
-      if(n>named.length) rows.push(Object.assign({},base,{n:n-named.length,name:`(${n-named.length} position${n-named.length===1?"":"s"}, names not in tracker)`})); }); }
+  // IndiGo TA tracker is not part of this report (AIONOS TA tracker and bench only)
   dmRows().filter(r=>r.status==="Closed"&&r.source==="Bench").forEach(r=>{ const m=String(r.joinDate||r.closed||"").slice(0,7); if(months.includes(m)) rows.push({m,kind:"bench",client:r.account||r.portfolio||"AIONOS",bill:"Billable",n:Number(r.positions)||1,name:r.filledBy||(r.empId?`Emp ${r.empId}`:"(name not recorded)"),role:r.role,rec:r.recruiter||"",date:r.joinDate||r.closed,how:"Bench"}); });
   rows.forEach(x=>{ const c=String(x.client||"").trim(); x.client=/^indigo$/i.test(c)?"IndiGo":/^aionos$/i.test(c)?"AIONOS":c||"AIONOS"; });
   const sum=f=>rows.filter(f).reduce((t,x)=>t+x.n,0), B=x=>x.kind==="bench"||isBill(x.bill);
   const per=months.map(m=>({m,ta:sum(x=>x.m===m&&x.kind==="ta"&&B(x)),ig:sum(x=>x.m===m&&x.kind==="ig"&&B(x)),bench:sum(x=>x.m===m&&x.kind==="bench"),
     non:sum(x=>x.m===m&&x.kind!=="bench"&&isNon(x.bill)),unmarked:sum(x=>x.m===m&&x.kind!=="bench"&&!isBill(x.bill)&&!isNon(x.bill))}));
-  per.forEach(p=>p.total=p.ta+p.ig+p.bench);
+  per.forEach(p=>p.total=p.ta+p.bench);
   const clients=[...new Set(rows.filter(B).map(x=>x.client))].map(c=>({c,by:months.map(m=>sum(x=>x.m===m&&x.client===c&&B(x)))})).map(o=>Object.assign(o,{all:o.by.reduce((a,b)=>a+b,0)})).filter(o=>o.all).sort((a,b)=>b.all-a.all||a.c.localeCompare(b.c));
   const list=rows.filter(B).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.name).localeCompare(String(b.name)));
   const other=rows.filter(x=>!B(x)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -2254,7 +2250,7 @@ async function blExcel(){
   const D=blData(), KIND={ta:"AIONOS TA",ig:"IndiGo TA",bench:"From bench"}, mN=m=>new Date(m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"});
   const row=x=>({"Month":mN(x.m),"Candidate":x.name||"","Role":x.role||"","Client":x.client||"","Recruiter":x.rec||"","Joining date":x.date||"","Team":KIND[x.kind],"How added":x.kind==="bench"?"Bench":x.how==="TA team"?"Self-sourced":x.how||"","Billable / Non-billable":x.bill||"Not marked","Count":x.n});
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.per.map(p=>({"Month":mN(p.m),"New billable hires, AIONOS TA":p.ta,"New billable hires, IndiGo TA":p.ig,"Placed from bench":p.bench,"Total added to billable":p.total,"Non-billable joiners":p.non,"Joiners not marked":p.unmarked}))),"Summary");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.per.map(p=>({"Month":mN(p.m),"New billable hires, AIONOS TA":p.ta,"Placed from bench":p.bench,"Total added to billable":p.total,"Non-billable joiners":p.non,"Joiners not marked":p.unmarked}))),"Summary");
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.list.map(row)),"Added to billable");
   if(D.other.length) XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.other.map(row)),"Not counted");
   const data=XLSX.write(wb,{type:"array",bookType:"xlsx"});
@@ -2272,7 +2268,7 @@ function blHTML(D){
   h+=`<table role="presentation" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:18px"><tr>${D.per.map(p=>`<td style="${F}width:${Math.floor(100/D.per.length)}%;text-align:center;padding:14px 8px;border:1px solid ${LINE};background:${SOFT}"><div style="font-size:30px;font-weight:800;color:${GREEN}">+${fmt(p.total)}</div><div style="font-size:12.5px;color:${MUTED};margin-top:2px">${esc(mName(p.m))}</div></td>`).join("")}</tr></table>`;
   h+=`<div style="font-size:15px;font-weight:800;margin:0 0 8px">How they were added</div>`;
   h+=`<table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr>${th("")}${D.per.map(p=>th(new Date(p.m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"}))).join("")}</tr>`+
-    row("New billable hires, AIONOS TA","ta")+row("New billable hires, IndiGo TA","ig")+row("Placed from bench into client roles","bench")+row("Total added to billable","total",true)+`</table>`;
+    row("New billable hires, AIONOS TA","ta")+row("Placed from bench into client roles","bench")+row("Total added to billable","total",true)+`</table>`;
   if(D.clients.length){ h+=`<div style="font-size:15px;font-weight:800;margin:0 0 8px">By client</div><table style="width:100%;border-collapse:collapse;margin-bottom:18px"><tr>${th("")}${D.per.map(p=>th(new Date(p.m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"}))).join("")}</tr>`;
     h+=D.clients.map(o=>`<tr>${td(esc(o.c),false,true)}${o.by.map(v=>td(v?fmt(v):"–")).join("")}</tr>`).join("")+`</table>`; }
   const KIND={ta:"AIONOS TA",ig:"IndiGo TA",bench:"From bench"}, dF=x=>x?new Date(x+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"–";
@@ -2284,7 +2280,7 @@ function blHTML(D){
     h+=`<div style="font-size:15px;font-weight:800;margin:6px 0 8px">${esc(mName(m))}: ${fmt(L.reduce((t,x)=>t+x.n,0))} added to billable</div>`+detail(L,false); });
   if(D.other.length) h+=`<div style="font-size:15px;font-weight:800;margin:6px 0 4px">Also joined, not counted as billable</div><div style="font-size:12px;color:${MUTED};margin-bottom:8px">Non-billable roles, or roles with no Billable / Non-Billable marking in the tracker. Mark them in the tracker if any should count.</div>`+detail(D.other,true);
   const un=D.per.reduce((t,p)=>t+p.unmarked,0);
-  h+=`<p style="${F}font-size:12px;color:${MUTED};line-height:1.6;margin:0">New billable hires are people who joined (by joining date) into roles marked Billable in the TA trackers. Placed from bench are client positions filled from bench. ${un?`${fmt(un)} joiner${un===1?"":"s"} in these months had no Billable / Non-Billable marking in the tracker and ${un===1?"is":"are"} not counted. `:""}Figures as of ${esc(new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}))}, from the AIONOS RMG app.</p>`;
+  h+=`<p style="${F}font-size:12px;color:${MUTED};line-height:1.6;margin:0">New billable hires are people who joined (by joining date) into roles marked Billable in the AIONOS TA tracker. Placed from bench are client positions filled from bench. ${un?`${fmt(un)} joiner${un===1?"":"s"} in these months had no Billable / Non-Billable marking in the tracker and ${un===1?"is":"are"} not counted. `:""}Figures as of ${esc(new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}))}, from the AIONOS RMG app.</p>`;
   return h+`</div></div>`;
 }
 async function ldSendReport(auto,test){
