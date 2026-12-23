@@ -3818,12 +3818,12 @@ async function mailReport(doc,st0,subject,htmlFn,auto,label){
 }
 function rcMailPanel(kind="ta"){
   const ig=kind==="ig", ld=kind==="ld", doc=ld?"app/report-mail-leader":ig?"app/report-mail-indigo":"app/report-mail", st=(ld?S.mailLd:ig?S.mailIg:S.mail)||{}; const can=S.canWrite;
-  const toI=el("input",{class:"inp",type:"text",placeholder:"manager@aionos.ai",value:(st.to||[]).join(", "),style:"flex:1;min-width:220px"});
+  const toI=el("input",{class:"inp",type:"text",placeholder:ld?"manager@aionos.ai":"manager@aionos.ai or name@interglobe.com",value:(st.to||[]).join(", "),style:"flex:1;min-width:220px"});
   const ccI=el("input",{class:"inp",type:"text",placeholder:"optional",value:(st.cc||[]).join(", "),style:"flex:1;min-width:220px"});
   const auto=el("input",{type:"checkbox",checked:!!st.auto}), weekly=el("input",{type:"checkbox",checked:!!st.weekly});
   const save=async(quiet)=>{ const split=v=>v.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
-    const to=split(toI.value), cc=split(ccI.value); const bad=[...to,...cc].filter(x=>!/^[^@\s]+@aionos\.ai$/.test(x));
-    if(bad.length){ toast("Only @aionos.ai addresses can receive the report."); return false; }
+    const to=split(toI.value), cc=split(ccI.value), okRe=ld?/^[^@\s]+@aionos\.ai$/:/^[^@\s]+@(aionos\.ai|interglobe\.com)$/; const bad=[...to,...cc].filter(x=>!okRe.test(x));
+    if(bad.length){ toast(ld?"Only @aionos.ai addresses can receive the leadership report.":"Only @aionos.ai and @interglobe.com addresses can receive the recruiter report."); return false; }
     if(!to.length){ toast("Add at least one email address in To."); return false; }
     const extra=ld?{weekly:weekly.checked}:{};
     if(ld&&weekly.checked&&!to.length){ toast("Add the leadership addresses in To before switching on the Monday send."); return false; }
@@ -3845,7 +3845,7 @@ function rcMailPanel(kind="ta"){
         el("li",null,"Add ",el("b",null,"Send an email (V2)")," (Office 365 Outlook): To = ",el("b",null,"to"),", CC = ",el("b",null,"cc"),", Subject = ",el("b",null,"subject"),", Body = ",el("b",null,"html")," (switch the Body to code view ",el("b",null,"</>")," first)."),
         el("li",null,"Add ",el("b",null,"Response")," with status code ",el("code",null,"200"),". Save, then copy the trigger's ",el("b",null,"HTTP URL"),"."),
         el("li",null,"In Vercel → Settings → Environment Variables, add ",el("code",null,"MAIL_FLOW_URL")," = that URL (Production, Secret) and redeploy. Then click ",el("b",null,"Send now"),".")),
-      el("p",{class:"hint",style:"margin:6px 0 0"},"Mail goes out from the Outlook account that owns the flow, only to @aionos.ai addresses. Keep the flow URL private: anyone with it can send through the flow.")):null);
+      el("p",{class:"hint",style:"margin:6px 0 0"},"Mail goes out from the Outlook account that owns the flow, only to @aionos.ai and @interglobe.com addresses. Keep the flow URL private: anyone with it can send through the flow.")):null);
 }
 function renderRcReport(C,body){
   const ym=rcPeriod()||S.month||C.today.slice(0,7);
