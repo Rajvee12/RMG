@@ -1628,7 +1628,10 @@ const PARTNERS=["Cloud Analogy","Whilter","Perpetuuiti","Inetum GCC"];
 const isPartner=n=>PARTNERS.includes(n);
 function partnerOf(e){ const t=String(e.entity||"").toLowerCase();
   const byEntity=/cloud\s*analogy|^ca$/.test(t)?"Cloud Analogy":/whilter/.test(t)?"Whilter":/perpetuuiti/.test(t)?"Perpetuuiti":/inetum/.test(t)?"Inetum GCC":"";
-  if(byEntity) return byEntity; const c=String(e.client||"").trim().toLowerCase(); const p=PF_ALIAS[c]||PARTNERS.find(x=>x.toLowerCase()===c); return isPartner(p)?p:""; }
+  if(byEntity) return byEntity;
+  // Whilter Employee IDs look like WH068: such a person is Whilter even when the entity is blank or says AIONOS
+  if(/^\s*wh-?\d+\s*$/i.test(String(e.id||""))) return "Whilter";
+  const c=String(e.client||"").trim().toLowerCase(); const p=PF_ALIAS[c]||PARTNERS.find(x=>x.toLowerCase()===c); return isPartner(p)?p:""; }
 S.pfCustom=[];
 const pfList=()=>[...PF_BASE,...S.pfCustom.filter(n=>!PF_BASE.some(b=>b.toLowerCase()===n.toLowerCase()))];
 const PF_ALIAS={"interglobe":"IndiGo","interglobe aviation":"IndiGo","interglobe aviation limited":"IndiGo","interglobe aviation ltd":"IndiGo","whilter":"Whilter","whilter ai":"Whilter","whilter.ai":"Whilter","whilter-ai":"Whilter","cloud analogy":"Cloud Analogy","perpetuuiti":"Perpetuuiti","perpetuuiti aionos private limited":"Perpetuuiti","cloudanalogy":"Cloud Analogy","cloud-analogy":"Cloud Analogy","aionos":"AIONOS","indigo":"IndiGo","adani":"Adani","inetum":"Inetum GCC","inetum gcc":"Inetum GCC","amdocs":"Amdocs / Optus","optus":"Amdocs / Optus","amdocs/optus":"Amdocs / Optus","amdocs / optus":"Amdocs / Optus","onefde":"Onefde","cbo":"CBO","cbo (oman)":"CBO","cbo oman":"CBO","cbo-oman":"CBO","central bank of oman":"CBO","central bank oman":"CBO","corporate":"Corporate","corporate hiring":"Corporate","product team":"Product Team","product":"Product Team"};
