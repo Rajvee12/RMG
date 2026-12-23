@@ -5,7 +5,8 @@
 //
 // Env: MAIL_FLOW_URL = the "HTTP URL" of a Power Automate flow
 //      (When an HTTP request is received -> Send an email (V2) -> Response).
-// Only signed-in @aionos.ai users can send, and only to @aionos.ai addresses.
+// Only signed-in @aionos.ai users can send, and only to @aionos.ai and @interglobe.com (IndiGo) addresses,
+// plus any domains in MAIL_EXTRA_DOMAINS (comma list).
 
 const SB_URL = process.env.SUPABASE_URL || "https://ixkgcggnfcjsmdbxgbro.supabase.co";
 const SB_ANON = process.env.SUPABASE_ANON_KEY || "sb_publishable_JuFmt8_yIAtaks9226AGcw_kf_6oUXS";
@@ -14,7 +15,8 @@ const DOMAIN = "aionos.ai";
 const MAX_HTML = 900 * 1024; // keep well under Power Automate's request limits
 
 const fail = (res, status, error, message) => res.status(status).json({ error, message });
-const okMail = a => /^[^@\s,;]+@aionos\.ai$/i.test(String(a || "").trim());
+const TO_DOMAINS = [DOMAIN, "interglobe.com", ...String(process.env.MAIL_EXTRA_DOMAINS || "").split(/[,;\s]+/).map(d => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean)];
+const okMail = a => { const m = String(a || "").trim().toLowerCase().match(/^[^@\s,;]+@([^@\s,;]+)$/); return !!m && TO_DOMAINS.includes(m[1]); };
 
 async function signedInUser(req) {
   const auth = req.headers.authorization || "";
@@ -38,7 +40,7 @@ module.exports = async function handler(req, res) {
   const to = list(b.to), cc = list(b.cc);
   if (!to.length) return fail(res, 400, "to", "Add at least one recipient.");
   const bad = [...to, ...cc].filter(x => !okMail(x));
-  if (bad.length) return fail(res, 400, "domain", "Only @" + DOMAIN + " addresses can receive email from the site: " + bad.join(", "));
+  if (bad.length) return fail(res, 400, "domain", "Only " + TO_DOMAINS.map(d => "@" + d).join(", ") + " addresses can receive email from the site: " + bad.join(", "));
   const subject = String(b.subject || "RMG report").slice(0, 200);
   const html = String(b.html || "");
   if (!html) return fail(res, 400, "body", "The email has no content.");
