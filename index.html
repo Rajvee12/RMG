@@ -695,6 +695,9 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
 .ibx-txt{flex:1;min-width:0}.ibx-txt b{display:block;font-size:13.5px}.ibx-txt span{font-size:12.5px;color:var(--muted)}
 .ibx-act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.src-btn{margin-top:5px;display:inline-block;padding:3px 9px;font-size:12px}
+.src-box{border:1px solid var(--line);border-radius:10px;margin:8px 0;overflow:hidden}.src-bh{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--accent-soft)}.src-box pre{margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-word;font:13px/1.5 inherit;font-family:inherit}
+.src-adv li{margin:4px 0}.src-ai .body table{border-collapse:collapse;margin:6px 0}.src-ai .body td,.src-ai .body th{border:1px solid var(--line);padding:4px 6px;font-size:12.5px}
 .home-list{list-style:none;margin:0;padding:0}.home-list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
 .home-list li:first-child{border-top:0}.home-list li span{color:var(--muted);white-space:nowrap}
 @media (max-width:720px){.ibx-item{flex-wrap:wrap}.ibx-act{width:100%;justify-content:flex-start;padding-left:21px}.gmonth{min-width:0;flex:1}}
@@ -3561,10 +3564,159 @@ function renderRecruit(){
   body.replaceChildren(...parts); countUp(kp,"recruit");
 }
 
+/* ===== Sourcing assistant: per open role, a ready sourcing kit (search strings, messages, screening questions, bench matches,
+   advice for stuck roles) built in the browser, plus "Ask the Sourcing Agent" on Meridian (agent MERIDIAN_SOURCING_AGENT). ===== */
+const SRC_SK=[
+  [/full\s*stack/i,["Full Stack","React","Node.js","Java","Angular","REST APIs"],["Full Stack Developer","Full Stack Engineer","MERN Developer"]],
+  [/devops|sre\b/i,["DevOps","Kubernetes","Docker","CI/CD","Terraform","AWS","Azure"],["DevOps Engineer","Site Reliability Engineer","Cloud Engineer"]],
+  [/salesforce/i,["Salesforce","Apex","Lightning","LWC","SOQL"],["Salesforce Developer","Salesforce Engineer"]],
+  [/oracle\s*hcm/i,["Oracle HCM Cloud","HDL","OIC","Data Migration","BI Publisher"],["Oracle HCM Technical Consultant","Oracle Fusion HCM"]],
+  [/workday/i,["Workday","Workday Integrations","EIB","Workday Studio"],["Workday Consultant","Workday Analyst"]],
+  [/drupal/i,["Drupal","PHP","Twig","MySQL"],["Drupal Developer","Drupal Engineer"]],
+  [/databricks/i,["Databricks","Spark","PySpark","Delta Lake","Azure Data Factory"],["Databricks Engineer","Data Engineer","Databricks Architect"]],
+  [/data\s*engineer/i,["Data Engineering","Python","SQL","Spark","ETL","Airflow"],["Data Engineer","Big Data Engineer"]],
+  [/soc\b|siem|security|vulnerab|cyber/i,["SOC","SIEM","Splunk","QRadar","Incident Response","Vulnerability Management"],["SOC Analyst","Security Engineer","Cyber Security Engineer"]],
+  [/sap/i,["SAP","S/4HANA","SAP Project Management"],["SAP Project Manager","SAP Program Manager"]],
+  [/dynamics\s*365|\bcrm\b/i,["Dynamics 365","CRM","Power Platform","C#",".NET"],["Dynamics 365 Technical Lead","D365 CRM Developer"]],
+  [/itom|servicenow/i,["ServiceNow","ITOM","Discovery","Event Management","JavaScript"],["ServiceNow ITOM Developer","ServiceNow Developer"]],
+  [/aix|linux|vmware/i,["AIX","Linux","VMware","Unix Administration"],["Linux Administrator","Unix Administrator","VMware Engineer"]],
+  [/amadeus|reservation|ticketing|loyalty|frequent\s*flyer|airline/i,["Amadeus","Airline Reservation","Ticketing","PSS","GDS","Loyalty"],["Amadeus Consultant","Airline Systems Engineer","PSS Implementation Engineer"]],
+  [/desktop|technical\s*support|support\s*(engineer|specialist)|desk\s*engineer/i,["Technical Support","Desktop Support","Windows","Active Directory","ITIL","Troubleshooting"],["Technical Support Engineer","Desktop Support Engineer","IT Support Engineer"]],
+  [/\bqa\b|test|quality/i,["QA","Test Automation","Selenium","API Testing","Playwright"],["QA Engineer","Test Engineer","SDET"]],
+  [/\bai\b|machine\s*learning|\bml\b|genai|agent/i,["AI","Machine Learning","Python","LLM","GenAI"],["AI Engineer","ML Engineer","GenAI Engineer"]],
+  [/architect/i,["Solution Architecture","Cloud Architecture","Microservices","System Design"],["Solution Architect","Technical Architect"]],
+  [/software|developer|engineer/i,["Software Development","Java","Python","Microservices","SQL"],["Software Engineer","Software Developer"]],
+  [/product\s*market/i,["Product Marketing","GTM","Positioning","B2B SaaS"],["Product Marketing Manager","PMM"]],
+  [/product\s*(lead|manager)/i,["Product Management","Roadmap","B2B SaaS","Stakeholder Management"],["Product Manager","Product Lead"]],
+  [/sales|business\s*development|account\s*manager|client\s*partner/i,["B2B Sales","Enterprise Sales","Business Development","IT Services Sales"],["Sales Manager","Business Development Manager","Account Manager"]],
+  [/delivery|transition|project\s*manager|service\s*delivery/i,["Delivery Management","Project Management","Agile","Stakeholder Management","ITIL"],["Delivery Manager","Project Manager","Service Delivery Manager"]],
+  [/legal|counsel/i,["Corporate Law","Contracts","Compliance","Commercial Agreements"],["Legal Counsel","Corporate Counsel","Legal Manager"]],
+  [/\bhr\b|human\s*resource|talent|\bta\b/i,["HR Operations","Talent Acquisition","HRMS","Employee Lifecycle"],["HR Executive","HR Generalist","Talent Acquisition Specialist"]],
+  [/finance|account(s|ing)\b/i,["Finance","Accounting","Tally","Excel","GST"],["Finance Executive","Accountant"]],
+  [/consultant|research|technocrat|cx\b/i,["Consulting","Customer Experience","Problem Solving","Presentation"],["Consultant","Associate Consultant"]],
+];
+function srcLevel(t){ t=String(t||"").toLowerCase();
+  if(/intern|fresher|trainee|technocrat/.test(t)) return {exp:"0-1",yrs:[0,1],tag:"fresher / intern"};
+  if(/\bl1\b|l1\.5|junior/.test(t)) return {exp:"1-3",yrs:[1,3],tag:"junior"};
+  if(/\bl2\b/.test(t)) return {exp:"3-5",yrs:[3,5],tag:"mid-level"};
+  if(/\bl3\b|senior|sr\.?\s/.test(t)) return {exp:"6-10",yrs:[6,10],tag:"senior"};
+  if(/avp|vp\b|head|director|principal|practice\s*lead/.test(t)) return {exp:"14+",yrs:[14,25],tag:"leadership"};
+  if(/architect|lead|manager|counsel/.test(t)) return {exp:"8-14",yrs:[8,14],tag:"lead / manager"};
+  return {exp:"3-7",yrs:[3,7],tag:"experienced"}; }
+const srcClean=t=>String(t||"").replace(/\(.*?\)/g," ").replace(/[|].*$/,"").replace(/[-–]\s*(indigo|amadeus|aionos)\b.*$/i,"").replace(/\s+/g," ").trim();
+function srcSkills(r){ const t=srcClean(r.title)+(/amadeus/i.test(r.account||"")?" amadeus":""), GEN=/^\/(architect|software|consultant)/; let hit=SRC_SK.filter(([re])=>re.test(t)&&!GEN.test(String(re)));
+  if(!hit.length) hit=SRC_SK.filter(([re])=>re.test(t)).slice(0,1);
+  const sk=[...new Set(hit.flatMap(h=>h[1]))].slice(0,7), titles=[...new Set([srcClean(r.title),...hit.flatMap(h=>h[2])])].slice(0,4);
+  if(!sk.length) sk.push(...srcClean(r.title).split(/\s+/).filter(w=>w.length>3).slice(0,3));
+  return {sk,titles}; }
+const srcQ=s=>/\s/.test(s)?`"${s}"`:s;
+function srcRoleKey(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9|]+/g,""); }
+function srcKit(r){
+  const {sk,titles}=srcSkills(r), lv=srcLevel(r.title), loc=String(r.location||"").split(/[\/,]/).map(x=>x.trim()).filter(Boolean);
+  const must=sk.slice(0,3), nice=sk.slice(3);
+  const boolLi=`(${titles.map(srcQ).join(" OR ")}) AND (${must.map(srcQ).join(" OR ")})`+(lv.yrs[1]<=1?"":" NOT (intern OR trainee)");
+  const naukri={keywords:[...titles.slice(0,2),...must].join(", "),exp:lv.exp+" years",loc:loc.join(", ")||"Any (add preferred cities)"};
+  const role=srcClean(r.title).replace(/\b(\w+(?:er|ist|ant|ect|ate|ager))s\b/gi,"$1"), co=/aionos/i.test(r.account||"")||!r.account?"AIONOS":`AIONOS (for our client, ${r.account})`;
+  const inmail=`Hi {Name},\n\nI'm with the Talent Acquisition team at AIONOS. We're hiring a ${role}${loc.length?` in ${loc.join(" / ")}`:""} and your experience in ${must.slice(0,2).join(" and ")} stood out.\n\nIt's a ${lv.tag} role working on ${must.join(", ")}. Would you be open to a 10-minute call this week to hear more?\n\nThanks,\n{Your name}`;
+  const wa=`Hi {Name}, this is {Your name} from AIONOS. We have an opening for ${role} (${lv.exp} yrs, ${must.slice(0,2).join(", ")})${loc.length?`, ${loc[0]}`:""}. Your profile looks like a good fit. Can I share details and set up a quick call?`;
+  const mail=`Subject: ${role} opportunity at ${co}\n\nHi {Name},\n\nI came across your profile and think you'd be a strong fit for our ${role} role.\n\n• Experience: ${lv.exp} years\n• Key skills: ${sk.slice(0,5).join(", ")}\n${loc.length?`• Location: ${loc.join(" / ")}\n`:""}\nIf you're open to exploring it, please reply with your updated CV, current and expected CTC, and notice period, and a good time to talk.\n\nRegards,\n{Your name}\nTalent Acquisition, AIONOS`;
+  const qs=[`Walk me through your most recent project using ${must[0]}. What was your exact role?`,
+    `How many years have you worked hands-on with ${must.slice(1,3).join(" and ")||must[0]}?`,
+    lv.yrs[0]>=8?`How big a team have you led, and what did you own end to end?`:`What was the hardest problem you solved recently, and how?`,
+    `What is your notice period, and is it negotiable or can you buy it out?`,
+    `Current and expected CTC? Do you have any other offers in hand?`,
+    loc.length?`Are you open to working from ${loc.join(" / ")}${/hybrid|remote/i.test(loc.join(" "))?"":" (office)"}?`:`Which locations are you open to?`];
+  // bench people whose skills match (names and skills only)
+  const want=new Set([...sk,...titles].flatMap(s=>String(s).toLowerCase().split(/[^a-z0-9.+#]+/)).filter(w=>w.length>2&&!/^(and|the|engineer|developer|manager|lead|senior|management|specialist|consultant)$/.test(w)));
+  const bench=(S.emps||[]).filter(e=>e._deploy==="free"||e._deploy==="rolling").map(e=>{ const words=[...(e._skills||[]),e.designation||"",e.primarySkill||""].join(" ").toLowerCase().split(/[^a-z0-9.+#]+/);
+    const hit=[...want].filter(w=>words.includes(w)); return {e,score:hit.length,hit}; }).filter(x=>x.score>=2).sort((a,b)=>b.score-a.score).slice(0,8);
+  // this role's own sourcing so far (last 30 days)
+  const rk=srcRoleKey(`${r.title}|${r.account}`), since=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const acts=((S.ta&&S.ta.acts)||[]).filter(a=>srcRoleKey(a.role)===rk||srcRoleKey(a.role).startsWith(srcRoleKey(r.title)+"|")).filter(a=>!a.date||a.date>=since);
+  const A=acts.reduce((o,a)=>{ ["reach","resp","int","shared","sl"].forEach(k=>o[k]+=a[k]||0); o.ch[a.channel]=(o.ch[a.channel]||0)+(a.reach||0); return o; },{reach:0,resp:0,int:0,shared:0,sl:0,ch:{}});
+  const adv=[]; const st=String(r.status||"").toLowerCase(), age=r.tat;
+  if(age!=null&&age>30){
+    if(/offer/.test(st)) adv.push(`Offer pending and the role is ${age} days old: get a confirmed joining date this week, or move to the backup candidate.`);
+    if(/interview/.test(st)) adv.push(`Stuck at interviews: ask the hiring manager (${r.hm||"hiring manager"}) for feedback within 48 hours and book the next round slots in advance.`);
+    if(/screen|sourc|open|^$/.test(st)) adv.push(`Still at ${r.status||"no status"} after ${age} days: widen the search with the alternate titles above, add nearby cities or remote, and ask for referrals.`);
+    if(/shared|profile/.test(st)||(r.shared>=5&&!r.shortlisted)) adv.push(`${r.shared||"Several"} profiles shared but few shortlisted: re-check must-have skills and level with the hiring manager before sharing more.`);
+    if(A.reach&&A.resp/A.reach<0.3) adv.push(`Response rate is only ${Math.round(A.resp/A.reach*100)}%: make the first message shorter, mention the salary band or the client, and try WhatsApp follow-ups.`);
+    if(!acts.length) adv.push("No sourcing logged for this role in the last 30 days: restart outreach today and log it in Sourcing Activity.");
+    const used=Object.keys(A.ch); if(used.length===1) adv.push(`Only ${used[0]} used so far: add ${used[0]==="Naukri"?"LinkedIn":"Naukri"} and employee referrals.`);
+    if(bench.length) adv.push(`${bench.length} people on bench or rolling off have matching skills: check them with RMG before hiring outside.`);
+  }
+  return {sk,titles,lv,loc,boolLi,naukri,inmail,wa,mail,qs,bench,A,acts:acts.length,adv};
+}
+function srcBrief(r,K){
+  return [`Role: ${r.title}`,`Account: ${r.account||"AIONOS"}`,`Recruiter: ${r.recruiter||"—"}`,`Positions: ${r.positions||1}`,`Location: ${r.location||"not given"}`,`Priority: ${r.priority||"—"}`,
+    `Billable: ${r.billable||"—"}`,`Status: ${r.status||"—"}`,`Days open: ${r.tat??"—"}`,`Hiring manager: ${r.hm||"—"}`,`Latest update: ${r.update||"—"}`,
+    `Pipeline: ${r.shared||0} shared, ${r.shortlisted||0} shortlisted, ${r.interviewed||0} interviewed, ${r.offers||0} offers, ${r.joined||0} joined`,
+    `Sourcing last 30 days: ${K.A.reach} reach-outs, ${K.A.resp} responses, ${K.A.int} interested, ${K.A.shared} shared; channels: ${Object.entries(K.A.ch).map(([c,n])=>c+" "+n).join(", ")||"none logged"}`,
+    `Likely skills: ${K.sk.join(", ")}`,`Level: ${K.lv.tag}, about ${K.lv.exp} years`,
+    `Bench matches: ${K.bench.length?K.bench.map(x=>`${x.e.name} (${(x.e._skills||[]).slice(0,5).join(", ")}${x.e._benchDays!=null?`; ${x.e._benchDays} days on bench`:""})`).join("; "):"none"}`].join("\n");
+}
+async function srcAgentAsk(q,ctx,st,signal){
+  let session=null; try{ session=(await sb.auth.getSession()).data.session; }catch(_){}
+  if(!session) throw {message:S.demoOn?"The Sourcing Agent works with real data only. Sign in and turn off the sample data":"Sign in again"};
+  const headers={"content-type":"application/json",authorization:"Bearer "+session.access_token};
+  const call=async(url,init)=>{ let r; try{ r=await fetch(url,Object.assign({signal,headers},init)); }catch(e){ throw {message:e&&e.name==="AbortError"?"Cancelled.":"Couldn't reach the site."}; }
+    const d=await r.json().catch(()=>null);
+    if(d&&d.error==="agent_missing") throw {missing:true,message:d.message};
+    if(r.status===503) throw {message:(d&&d.message)||"Meridian isn't set up in Vercel."};
+    if(!r.ok||!d) throw {message:(d&&d.message)||`The site answered ${r.status}.`};
+    return d; };
+  let d=await call("/api/meridian",{method:"POST",body:JSON.stringify({agent:"sourcing",message:q,conversation_id:S.srcConv||undefined,context:ctx})});
+  S.srcConv=d.conversation_id||S.srcConv;
+  for(let i=0;d.status==="pending";i++){
+    st(`The Sourcing Agent is working on it… ${i*5} s`);
+    if(i>=36) throw {message:"The Sourcing Agent is taking too long. Its answer will be in Meridian under Activities."};
+    await new Promise(ok=>setTimeout(ok,5000));
+    d=await call("/api/meridian?agent=sourcing&conversation_id="+encodeURIComponent(S.srcConv),{method:"GET"});
+  }
+  if(d.status==="completed"&&d.reply) return d.reply;
+  throw {message:d.status==="failed"?"The Sourcing Agent's run failed.":"The Sourcing Agent gave no answer."};
+}
+function srcCopyBox(label,text){
+  const b=el("button",{class:"btn sm ghost",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(text); toast(label+" copied."); }catch(_){ toast("Couldn't copy: select the text and copy it."); } }},"Copy");
+  return el("div",{class:"src-box"},el("div",{class:"src-bh"},el("b",null,label),b),el("pre",null,text));
+}
+function srcOpen(r){
+  const d=$("#drawer"), K=srcKit(r); S.srcConv=null;
+  const sec=(t,...c)=>el("div",{class:"dr-sec"},el("h4",null,t),...c);
+  const out=el("div",{class:"src-ai"}), stat=el("p",{class:"hint",style:"margin:6px 0"});
+  const ask=async(q)=>{ out.replaceChildren(); stat.textContent="Asking the Sourcing Agent on Meridian…";
+    try{ const a=await srcAgentAsk(q,srcBrief(r,K),t=>stat.textContent=t); stat.textContent="Answered by the Sourcing Agent (Meridian). Check it before you use it."; out.replaceChildren(renderMd(a)); }
+    catch(e){ stat.textContent=""; out.replaceChildren(el("p",{class:"hint"},e.missing?"The Sourcing Agent isn't set up on Meridian yet. Everything above is ready to use in the meantime.":("Couldn't get an answer: "+(e.message||"try again")+". Everything above is ready to use."))); } };
+  const qs=[["Full sourcing plan","Give me a sourcing plan for this role: target companies to source from, Boolean strings for Naukri and LinkedIn, the best channels, and a short outreach message. Use the role brief below."],
+    ["Target companies","List 15 companies in India whose employees would fit this role, grouped by type, with one line each on why."],
+    ["Why is it stuck?","This role has been open a long time. Using the brief below, tell me the most likely reasons and 5 concrete actions for this week."],
+    ["Better job post","Write a short, attractive job post for Naukri and LinkedIn for this role."]];
+  const custom=el("input",{type:"text",placeholder:"Or ask your own question about sourcing this role…",style:"flex:1;min-width:0"});
+  const benchList=K.bench.length?el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,["Name","Skills","Status"].map(h=>el("th",{class:"nosort"},h)))),
+    el("tbody",null,...K.bench.map(x=>el("tr",null,el("td",null,el("b",null,x.e.name||"—"),el("div",{class:"hint"},x.e.designation||"")),el("td",null,...(()=>{ const sk=(x.e._skills||[]), m=s=>String(s).toLowerCase().split(/[^a-z0-9.+#]+/).some(w=>x.hit.includes(w)); const o=[...sk.filter(m),...sk.filter(s=>!m(s))].slice(0,6); return o.flatMap((s,i)=>[i?", ":"",m(s)?el("b",null,s):s]); })()),
+      el("td",null,x.e._deploy==="free"?`Bench${x.e._benchDays!=null?`, ${x.e._benchDays} d`:""}`:"Rolling off")))))):el("p",{class:"hint"},"No one on bench or rolling off has matching skills.");
+  d.replaceChildren(
+    el("div",{class:"dr-head"},el("h2",null,"Sourcing assistant"),el("p",null,`${r.title} · ${r.account||"AIONOS"} · ${r.positions||1} position${(r.positions||1)>1?"s":""} · ${r.tat!=null?r.tat+" days open":"no posted date"} · ${r.status||"no status"}`)),
+    el("div",{class:"dr-body"},
+      K.adv.length?sec("What to do this week",el("ul",{class:"src-adv"},...K.adv.map(a=>el("li",null,a)))):null,
+      sec("Search strings",el("p",{class:"hint"},`Skills worked out from the role title: ${K.sk.join(", ")}. Level: ${K.lv.tag} (${K.lv.exp} years). Edit them if the job description says otherwise.`),
+        srcCopyBox("LinkedIn / Boolean",K.boolLi),
+        srcCopyBox("Naukri (Resdex)",`Keywords: ${K.naukri.keywords}\nExperience: ${K.naukri.exp}\nLocation: ${K.naukri.loc}`)),
+      sec("Outreach messages",srcCopyBox("LinkedIn InMail",K.inmail),srcCopyBox("WhatsApp",K.wa),srcCopyBox("Email",K.mail)),
+      sec("Screening questions (first call)",srcCopyBox("Questions",K.qs.map((q,i)=>`${i+1}. ${q}`).join("\n"))),
+      sec(`Check bench first: possible matches (${K.bench.length})`,K.bench.length?el("p",{class:"hint"},"Matching skills in bold. Confirm with RMG before you start outside hiring."):null,benchList),
+      sec("This role's sourcing, last 30 days",el("p",null,K.acts?`${K.A.reach} reach-outs, ${K.A.resp} responses (${K.A.reach?Math.round(K.A.resp/K.A.reach*100):0}%), ${K.A.int} interested, ${K.A.shared} profiles shared. Channels: ${Object.entries(K.A.ch).map(([c,n])=>`${c} ${n}`).join(", ")}.`:"Nothing logged in Sourcing Activity for this role in the last 30 days.")),
+      sec("Ask the Sourcing Agent (Meridian)",el("p",{class:"hint"},"Sends the role details, its pipeline numbers and matching bench names and skills (no phone numbers, emails or salaries)."),
+        el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"},...qs.map(([l,q])=>el("button",{class:"btn sm",type:"button",onclick:()=>ask(q)},l))),
+        el("form",{style:"display:flex;gap:6px",onsubmit:ev=>{ ev.preventDefault(); const q=custom.value.trim(); if(q) ask(q); }},custom,el("button",{class:"btn sm",type:"submit"},"Ask")),
+        stat,out)),
+    el("div",{class:"dr-foot"},el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  d.classList.remove("full"); d.classList.add("on"); $("#scrim").classList.add("on");
+}
 function rcDetail(x){
   const rt=el("tbody");
   x.roles.slice().sort((a,b)=>a.done-b.done||(b.tat??0)-(a.tat??0)).forEach(r=>rt.append(el("tr",null,
-    el("td",{class:"who"},el("b",null,r.title),el("span",null,[r.account,r.location,r.priority].filter(Boolean).join(", "))),
+    el("td",{class:"who"},el("b",null,r.title),el("span",null,[r.account,r.location,r.priority].filter(Boolean).join(", ")),r.done?null:el("button",{class:"btn sm src-btn",type:"button",title:"Search strings, messages, bench matches and the Sourcing Agent",onclick:()=>srcOpen(r)},"🔎 Source")),
     el("td",{class:"num"},fmt(r.positions)), el("td",null,r.status), el("td",{class:"num"},r.tat!=null?r.tat+" d":"—"),
     el("td",{class:"num"},fmt(r.shared)), el("td",{class:"num"},fmt(r.interviewed)), el("td",{class:"num"},fmt(r.offers)), el("td",{class:"num"},fmt(r.joined)),
     el("td",null,healthPill(r)), el("td",{style:"max-width:260px"},r.update||"—"))));
