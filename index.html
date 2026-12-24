@@ -2780,6 +2780,62 @@ $("#bu-file").addEventListener("change",async ev=>{
   try{ const r=await buApply(XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true})); if(r) toast(`Bench data updated for ${r}.`); }
   catch(err){ toast(err&&err.user?err.message:err&&err.code?writeErr(err):"Couldn't read that file. Save it as .xlsx and try again."); }
 });
+/* Sync a company's complete bench list: the uploaded file is the whole bench for that company.
+   Duplicates (same name, different ID) keep the file's ID; people marked Bench who aren't in the file move off bench.
+   Everything is shown first and changes only after the user confirms. */
+function bnCoOf(e){ return partnerOf(e)||"AIONOS"; }
+function bnRaw(e){ const r=S.demoOn?e:((S.shards[shardOf(e._key)]||{})[e._key]||{}); return Object.fromEntries(Object.entries(r).filter(([f])=>!f.startsWith("_"))); }
+function bnPlan(co,rows,map){
+  const inv=Object.fromEntries(Object.entries(map).map(([h,k])=>[k,h])), byKey=new Map(S.emps.map(e=>[e._key,e]));
+  const file=rows.map(r=>({id:String(r[inv.id]??"").trim(),name:String(inv.name?r[inv.name]??"":"").trim()})).filter(x=>x.id);
+  const FK=new Set(file.map(x=>keyOf(x.id))), nameKey=new Map(); file.forEach(x=>{ const n=dupName(x.name); if(n.length>=3&&!nameKey.has(n)) nameKey.set(n,keyOf(x.id)); });
+  const mine=S.emps.filter(e=>bnCoOf(e)===co), dups=[], gone=new Set();
+  mine.forEach(e=>{ if(FK.has(e._key)) return; const k=nameKey.get(dupName(e.name)); const keep=k&&byKey.get(k); if(keep&&keep._key!==e._key){ dups.push({keep,old:e}); gone.add(e._key); } });
+  const off=mine.filter(e=>(e.status==="Bench"||e.status==="Shadow")&&!FK.has(e._key)&&!gone.has(e._key));
+  const on=[...FK].map(k=>byKey.get(k)).filter(e=>e&&e.status!=="Bench"&&e.status!=="Shadow");
+  const missing=file.filter(x=>!byKey.has(keyOf(x.id)));
+  const before=mine.filter(e=>e.status==="Bench"||e.status==="Shadow").length;
+  const after=[...FK].filter(k=>byKey.has(k)).length;
+  return {file,dups,off,on,missing,before,after};
+}
+function bnSyncOpen(){
+  const d=$("#drawer"), cos=["AIONOS",...PARTNERS], sel=el("select",{class:"inp"},...cos.map(c=>el("option",{value:c,selected:c==="Cloud Analogy"},c)));
+  const fi=el("input",{type:"file",accept:".xlsx,.xls,.csv",hidden:true}), body=el("div");
+  const pickBtn=el("button",{class:"btn primary",type:"button",onclick:()=>fi.click()},"Choose the bench file");
+  fi.addEventListener("change",async()=>{ const f=fi.files[0]; fi.value=""; if(!f) return;
+    try{ const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true}); const rows=prepRows(empRows(wb)), map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
+      if(!Object.values(map).includes("id")){ toast("Couldn't find an Employee ID column in that file."); return; }
+      bnSyncPreview(body,sel.value,bnPlan(sel.value,rows,map),f.name); }
+    catch(e){ toast("Couldn't read that file. Save it as .xlsx and try again."); } });
+  d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,"Sync a complete bench list"),el("p",null,"Upload one company's full, current bench list. Its bench in RMG is made to match the file. Nothing changes until you confirm.")),
+    el("div",{class:"dr-body"},el("div",{class:"dr-sec"},el("h4",null,"Company"),sel,el("p",{style:"margin-top:10px"},pickBtn,fi)),body),
+    el("div",{class:"dr-foot"},el("button",{class:"btn ghost",onclick:closeDrawer},"Close")));
+  d.classList.remove("full"); d.classList.add("on"); $("#scrim").classList.add("on");
+}
+function bnSyncPreview(box,co,P,fname){
+  const tbl=(rows,cols)=>el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,cols.map(c=>el("th",{class:"nosort"},c)))),el("tbody",null,...rows)));
+  const to=el("select",{class:"inp",style:"max-width:220px"},...["Billable","Non-billable","Unknown"].map(s=>el("option",{value:s},s==="Unknown"?"Not set (check later)":s)));
+  const sec=(t,n,...c)=>el("div",{class:"dr-sec"},el("h4",null,`${t} (${n})`),...c);
+  const go=el("button",{class:"btn primary",type:"button",disabled:!(P.dups.length||P.off.length||P.on.length)},"Apply these changes");
+  go.onclick=async()=>{ if(!confirm(`Apply to ${co}?\n\n• Remove ${P.dups.length} duplicate record${P.dups.length===1?"":"s"}\n• Move ${P.off.length} off bench (to ${to.value==="Unknown"?"not set":to.value})\n• Mark ${P.on.length} as Bench\n\n${co} bench goes from ${P.before} to ${P.after}.`)) return;
+    go.disabled=true; go.textContent="Applying…";
+    try{
+      for(const x of P.dups) await dupKeep(x.keep,[x.old],true);
+      const now=new Date().toISOString(), recs=[];
+      P.off.forEach(e=>recs.push(Object.assign(bnRaw(e),{id:e.id,status:to.value,benchSince:"",updatedAt:now})));
+      P.on.forEach(e=>{ const r=bnRaw(e); recs.push(Object.assign(r,{id:e.id,status:"Bench",benchSince:r.benchSince||rcToday(),updatedAt:now})); });
+      if(recs.length){ if(S.demoOn){ const m=new Map(recs.map(r=>[keyOf(r.id),r])); S.demo=S.demo.map(e=>m.has(e._key)?enrich(Object.assign({},e,m.get(e._key)),e._key):e); refreshAll(); } else await saveRecords(recs,"merge"); }
+      toast(`${co} bench synced: ${P.dups.length} duplicates removed, ${P.off.length} moved off bench, ${P.on.length} marked Bench.`); closeDrawer();
+    }catch(err){ go.disabled=false; go.textContent="Apply these changes"; toast(err&&err.code?writeErr(err):"Couldn't save the changes. Try again."); } };
+  box.replaceChildren(
+    el("div",{class:"dr-sec"},el("p",null,el("b",null,`${co} bench: ${P.before} now → ${P.after} after sync`),` · ${P.file.length} people in ${fname}`)),
+    P.dups.length?sec("Duplicates to remove (the file's ID is kept)",P.dups.length,tbl(P.dups.map(x=>el("tr",null,el("td",null,x.old.name),el("td",null,x.old.id+" (removed)"),el("td",null,x.keep.id+" (kept)"))),["Name","Old record","Kept record"])):null,
+    P.off.length?sec("On bench in RMG but not in the file: move off bench",P.off.length,el("p",null,"Move them to: ",to),tbl(P.off.map(e=>el("tr",null,el("td",null,e.name),el("td",null,e.id),el("td",null,e.benchSince||"—"))),["Name","Employee ID","Bench since"])):null,
+    P.on.length?sec("In the file but not marked Bench: mark as Bench",P.on.length,tbl(P.on.map(e=>el("tr",null,el("td",null,e.name),el("td",null,e.id),el("td",null,e.status))),["Name","Employee ID","Status now"])):null,
+    P.missing.length?sec("In the file but not in RMG (not added by this sync)",P.missing.length,el("p",{class:"hint"},`Add them with Partners → ${co} → upload, then sync again.`),tbl(P.missing.map(x=>el("tr",null,el("td",null,x.name||"—"),el("td",null,x.id))),["Name","Employee ID"])):null,
+    !(P.dups.length||P.off.length||P.on.length)?el("p",{class:"hint"},`${co} bench in RMG already matches this file.`):null,
+    el("div",{class:"dr-sec"},go));
+}
 function renderBenchUtil(){
   const head=$("#bu-head"), body=$("#bu-body"), L=S.emps, canW=S.canWrite;
   const bench=L.filter(e=>e.status==="Bench"||e.status==="Shadow");
@@ -2791,6 +2847,7 @@ function renderBenchUtil(){
   head.replaceChildren(
     el("p",{class:"hint",style:"margin:0;flex:1"},"Bench, upcoming bench from project end dates, and positions closed through bench."),
     canW?el("button",{class:"btn",onclick:()=>$("#bu-file").click()},"Upload bench data"):null,
+    canW?el("button",{class:"btn",title:"Make one company's bench match its complete bench list: removes duplicates and takes off bench anyone not in the file",onclick:bnSyncOpen},"Sync complete bench list"):null,
     canW?el("button",{class:"btn primary",onclick:()=>{ S.bu.pre=null; renderBenchUtil(); $("#bu-form")&&$("#bu-form").scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(()=>$("#bu-emp")&&$("#bu-emp").focus(),300); }},"Close via bench"):null);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
   [[fmt(bench.length),"Current bench",`${fmt(L.filter(e=>e.status==="Shadow").length)} shadow`],
