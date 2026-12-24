@@ -1369,6 +1369,23 @@ const norm = s => String(s??"").toLowerCase().replace(/[^a-z0-9%]/g,"");
 function trimSheet(ws){ if(!ws||!ws["!ref"]) return ws; let maxR=0,maxC=0;
   for(const k in ws){ if(k[0]==="!") continue; const c=ws[k]; if(c==null||c.v===undefined||c.v===""||c.v===null) continue; const a=XLSX.utils.decode_cell(k); if(a.r>maxR) maxR=a.r; if(a.c>maxC) maxC=a.c; }
   const r=XLSX.utils.decode_range(ws["!ref"]); r.e.r=Math.min(r.e.r,maxR); r.e.c=Math.min(r.e.c,maxC); ws["!ref"]=XLSX.utils.encode_range(r); return ws; }
+/* Employee sheets: use the first tab (visible tabs first) whose header row, within its first 10 rows, has Employee ID and Name.
+   Falls back to the first tab as before, so files without those columns still get the usual message. */
+function empRows(wb){
+  const names=wb.SheetNames||[], hidden=n=>{ const i=names.indexOf(n), w=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets[i]; return !!(w&&w.Hidden); };
+  const order=[...names.filter(n=>!hidden(n)),...names.filter(hidden)];
+  for(const n of order){
+    const ws=trimSheet(wb.Sheets[n]); if(!ws||!ws["!ref"]) continue;
+    const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:true});
+    for(let r=0;r<Math.min(10,aoa.length);r++){
+      const seen=new Map(), hs=aoa[r].map(h=>{ let t=String(h??"").replace(/\s+/g," ").trim(); if(!t) return ""; const c=seen.get(t)||0; seen.set(t,c+1); return c?`${t}_${c}`:t; });
+      const m=Object.values(mapHeaders(hs.filter(Boolean)));
+      if(!(m.includes("id")&&m.includes("name"))) continue;
+      return aoa.slice(r+1).filter(row=>row.some(v=>v!==""&&v!=null)).map(row=>{ const o={}; hs.forEach((h,i)=>{ if(h) o[h]=row[i]??""; }); return o; });
+    }
+  }
+  return XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[names[0]]),{defval:"",raw:true});
+}
 /* A separate "Bench (Y/N)" / "On bench" column becomes Billing status = Bench */
 function prepRows(rows){
   if(!rows||!rows.length) return rows||[];
@@ -1682,12 +1699,13 @@ $("#pf-file").addEventListener("change",async ev=>{
   if(typeof XLSX==="undefined"){ toast("The spreadsheet reader didn't load. Refresh and try again."); return; }
   try{
     const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
-    const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+    const rows=prepRows(empRows(wb));
     const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
     if(!Object.values(map).includes("id")||!Object.values(map).includes("name")){ toast("Couldn't find Employee ID and Name columns in that file."); return; }
-    const byKey=new Map(); let skipped=0;
+    const allBench=!Object.values(map).includes("status")&&confirm("This file has no billing status column.\n\nIs everyone in it on bench?\n\nOK = mark everyone as Bench\nCancel = import without changing anyone's status");
+    const byKey=new Map(); let skipped=0; const prev0=c=>(S.shards[shardOf(keyOf(c.id))]||{})[keyOf(c.id)]||{};
     rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()||!String(o.name??"").trim()){skipped++;return;}
-      const c=cleanRecord(o); const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
+      const c=cleanRecord(o); if(allBench){ c.status="Bench"; if(!c.benchSince&&!prev0(c).benchSince) c.benchSince=rcToday(); } const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
       byKey.set(k,Object.assign(mergeKeep(Object.keys(prev).length?prev:null,c),tag,{updatedAt:new Date().toISOString()})); });
     const recs=[...byKey.values()]; if(!recs.length){ toast("No rows with an Employee ID and Name."); return; }
     const existing=recs.filter(r=>(S.shards[shardOf(keyOf(r.id))]||{})[keyOf(r.id)]).length;
@@ -2738,19 +2756,20 @@ async function buCloseSave(f){
 }
 // Updates bench data by Employee ID. linked=true skips the confirm.
 async function buApply(wb,{linked=false}={}){
-  const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+  const rows=prepRows(empRows(wb));
   const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
   if(!Object.values(map).includes("id")) throw userErr("Couldn't find an Employee ID column in that file.");
+  const noSt=!Object.values(map).includes("status"); // a bench list without a status column: everyone in it is on bench
   const byKey=new Map(); let newOnes=0;
   rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()) return;
-    const c=cleanRecord(o); const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k];
+    const c=cleanRecord(o); if(noSt) c.status="Bench"; const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k];
     if(!prev&&!String(c.name||"").trim()) return; if(!prev) newOnes++;
     const rec=mergeKeep(prev||null,c); if(prev) rec.client=prev.client||""; else rec.client="";
     if(rec.status==="Bench"&&!rec.benchSince&&!(prev&&prev.benchSince)) rec.benchSince=rcToday();
     rec.updatedAt=new Date().toISOString(); byKey.set(k,rec); });
   const recs=[...byKey.values()]; if(!recs.length) throw userErr("No rows with an Employee ID.");
   const mv=statusMoves(recs);
-  if(!linked&&!confirm(`Update bench data for ${recs.length} employees?\n\n${recs.length-newOnes} matched by Employee ID${newOnes?`, ${newOnes} new`:""}. Portfolios don't change.`)) return null;
+  if(!linked&&!confirm(`Update bench data for ${recs.length} employees?\n\n${recs.length-newOnes} matched by Employee ID${newOnes?`, ${newOnes} new`:""}. Portfolios don't change.${noSt?"\n\nThe file has no billing status column, so everyone in it is marked Bench.":""}`)) return null;
   if(!linked) toast("Updating bench data…");
   await saveRecords(recs,"merge");
   return `${recs.length} employee${recs.length===1?"":"s"}${mv?", "+mv:""}`;
@@ -5027,7 +5046,7 @@ function mapHeaders(headers){
 }
 const userErr=m=>Object.assign(new Error(m),{user:true}); // message is safe to show as-is
 function hrmsParse(wb){
-  const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+  const rows=prepRows(empRows(wb));
   if(!rows.length) return {empty:true,error:"That sheet looks empty. The first sheet should have headers in row 1."};
   const headers=Object.keys(rows[0]); const map=mapHeaders(headers);
   if(!Object.values(map).includes("id")||(!Object.values(map).includes("name")&&!Object.values(map).includes("status")))
