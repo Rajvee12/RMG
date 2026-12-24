@@ -1369,6 +1369,23 @@ const norm = s => String(s??"").toLowerCase().replace(/[^a-z0-9%]/g,"");
 function trimSheet(ws){ if(!ws||!ws["!ref"]) return ws; let maxR=0,maxC=0;
   for(const k in ws){ if(k[0]==="!") continue; const c=ws[k]; if(c==null||c.v===undefined||c.v===""||c.v===null) continue; const a=XLSX.utils.decode_cell(k); if(a.r>maxR) maxR=a.r; if(a.c>maxC) maxC=a.c; }
   const r=XLSX.utils.decode_range(ws["!ref"]); r.e.r=Math.min(r.e.r,maxR); r.e.c=Math.min(r.e.c,maxC); ws["!ref"]=XLSX.utils.encode_range(r); return ws; }
+/* Employee sheets: use the first tab (visible tabs first) whose header row, within its first 10 rows, has Employee ID and Name.
+   Falls back to the first tab as before, so files without those columns still get the usual message. */
+function empRows(wb){
+  const names=wb.SheetNames||[], hidden=n=>{ const i=names.indexOf(n), w=wb.Workbook&&wb.Workbook.Sheets&&wb.Workbook.Sheets[i]; return !!(w&&w.Hidden); };
+  const order=[...names.filter(n=>!hidden(n)),...names.filter(hidden)];
+  for(const n of order){
+    const ws=trimSheet(wb.Sheets[n]); if(!ws||!ws["!ref"]) continue;
+    const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:true});
+    for(let r=0;r<Math.min(10,aoa.length);r++){
+      const seen=new Map(), hs=aoa[r].map(h=>{ let t=String(h??"").replace(/\s+/g," ").trim(); if(!t) return ""; const c=seen.get(t)||0; seen.set(t,c+1); return c?`${t}_${c}`:t; });
+      const m=Object.values(mapHeaders(hs.filter(Boolean)));
+      if(!(m.includes("id")&&m.includes("name"))) continue;
+      return aoa.slice(r+1).filter(row=>row.some(v=>v!==""&&v!=null)).map(row=>{ const o={}; hs.forEach((h,i)=>{ if(h) o[h]=row[i]??""; }); return o; });
+    }
+  }
+  return XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[names[0]]),{defval:"",raw:true});
+}
 /* A separate "Bench (Y/N)" / "On bench" column becomes Billing status = Bench */
 function prepRows(rows){
   if(!rows||!rows.length) return rows||[];
@@ -1682,7 +1699,7 @@ $("#pf-file").addEventListener("change",async ev=>{
   if(typeof XLSX==="undefined"){ toast("The spreadsheet reader didn't load. Refresh and try again."); return; }
   try{
     const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
-    const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+    const rows=prepRows(empRows(wb));
     const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
     if(!Object.values(map).includes("id")||!Object.values(map).includes("name")){ toast("Couldn't find Employee ID and Name columns in that file."); return; }
     const byKey=new Map(); let skipped=0;
@@ -2738,7 +2755,7 @@ async function buCloseSave(f){
 }
 // Updates bench data by Employee ID. linked=true skips the confirm.
 async function buApply(wb,{linked=false}={}){
-  const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+  const rows=prepRows(empRows(wb));
   const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
   if(!Object.values(map).includes("id")) throw userErr("Couldn't find an Employee ID column in that file.");
   const byKey=new Map(); let newOnes=0;
@@ -5027,7 +5044,7 @@ function mapHeaders(headers){
 }
 const userErr=m=>Object.assign(new Error(m),{user:true}); // message is safe to show as-is
 function hrmsParse(wb){
-  const rows=prepRows(XLSX.utils.sheet_to_json(trimSheet(wb.Sheets[wb.SheetNames[0]]),{defval:"",raw:true}));
+  const rows=prepRows(empRows(wb));
   if(!rows.length) return {empty:true,error:"That sheet looks empty. The first sheet should have headers in row 1."};
   const headers=Object.keys(rows[0]); const map=mapHeaders(headers);
   if(!Object.values(map).includes("id")||(!Object.values(map).includes("name")&&!Object.values(map).includes("status")))
