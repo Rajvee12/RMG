@@ -1936,6 +1936,7 @@ function dqChecks(){
   const taAge=S.ta&&S.ta.uploadedAt?Math.round((Date.now()-Date.parse(S.ta.uploadedAt))/864e5):null;
   return [
     {k:"newjoin",sev:"med",t:"New joiners waiting for their HRMS Employee ID",why:"Added automatically from the TA tracker when they joined, with a temporary NJ- ID.",fix:"Upload the latest HRMS export (Merge). Each one is replaced by their HRMS record automatically, keeping any details only the temporary record had.",list:S.emps.filter(e=>e.provisional&&e.source==="TA tracker")},
+    (()=>{ const G=dupCrossGroups(); return {k:"dupcross",sev:"high",t:"Same name in AIONOS and a partner company (Whilter, Cloud Analogy, Perpetuuiti, Inetum GCC)",why:"Usually one person loaded twice: once with the partner and once without an entity, so they're counted in AIONOS too (AIONOS bench, headcount). Common names can be two different people: check the ID, role and skills.",fix:"Show → Keep this one on the partner record (e.g. Whilter W015), or pick the partner's latest sheet with Keep the IDs in a sheet.",list:G.flat(),groups:G}; })(),
     (()=>{ const G=dupGroups(); return {k:"dupname",sev:"high",t:"Possible duplicates: same name in the same company, different Employee IDs",why:"One person counted twice inflates headcount and bench, usually after a company was loaded again with new IDs.",fix:"Show → Keep the right record in each group, or pick the company's latest sheet to keep the IDs in it. Details from the removed copy are kept.",list:G.flat(),groups:G}; })(),
     {k:"unknown",sev:"high",t:"No billing status",why:"Not counted as billable, bench or anything else, so utilisation and revenue are understated.",fix:"Fill Billing status in the HRMS / bench file and re-import.",list:L.filter(e=>e.status==="Unknown"),go:()=>openDir({status:"Unknown"})},
     {k:"noskill",sev:"high",t:"No skills recorded (bench and billable)",why:"They can't be matched to open roles.",fix:"Upload their CV (CV library) or add a Skills column to the import.",list:L.filter(e=>(e.status==="Bench"||e.status==="Billable"||e.status==="Partially billable")&&!e._skills.length)},
@@ -2452,6 +2453,15 @@ function renderSla(){
 }
 /* ---------- Duplicate people: same name in the same company, different Employee IDs ---------- */
 const dupName=n=>String(n||"").toLowerCase().replace(/[^a-z]/g,"");
+// same name in AIONOS and in a partner company: often one partner employee also loaded without an entity (so counted as AIONOS)
+function dupCrossGroups(){
+  const m=new Map(); S.emps.forEach(e=>{ const n=dupName(e.name); if(n.length<3) return; if(!m.has(n)) m.set(n,[]); m.get(n).push(e); });
+  // the AIONOS copy looks mis-loaded: no entity, or an ID in a partner's format (W015, WH068, CA-IND-…)
+  const odd=e=>!partnerOf(e)&&(!String(e.entity||"").trim()||/^\s*(wh?-?\d|ca-)/i.test(String(e.id||"")));
+  // each group = the one partner record + the mis-loaded AIONOS copies only, so "Keep this one" can't remove an unrelated namesake
+  return [...m.values()].map(a=>{ const pt=a.filter(e=>partnerOf(e)), od=a.filter(odd); return pt.length===1&&od.length?[pt[0],...od]:null; }).filter(Boolean)
+    .sort((a,b)=>((b.some(e=>e.status==="Bench"))-(a.some(e=>e.status==="Bench")))||String(a[0].name).localeCompare(String(b[0].name)));
+}
 function dupGroups(){
   const m=new Map(); S.emps.forEach(e=>{ const n=dupName(e.name); if(n.length<3) return; const k=(partnerOf(e)||String(e.entity||"").trim()||"AIONOS").toLowerCase()+"|"+n; if(!m.has(k)) m.set(k,[]); m.get(k).push(e); });
   return [...m.values()].filter(a=>a.length>1&&new Set(a.map(e=>e._key)).size>1).sort((a,b)=>String(a[0].name).localeCompare(String(b[0].name)));
