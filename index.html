@@ -1254,6 +1254,7 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
               <input type="file" id="imp-file" accept=".xlsx,.xls,.csv" hidden>
               <div class="drop" id="imp-drop"><b>Drop Excel or CSV here</b><span>or click to choose a file</span></div>
               <div id="imp-preview"></div>
+              <div id="undo-box" class="write-only"></div>
             </div>
             <div class="panel">
               <h3>Template and export</h3>
@@ -1707,11 +1708,13 @@ $("#pf-file").addEventListener("change",async ev=>{
     rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()||!String(o.name??"").trim()){skipped++;return;}
       const c=cleanRecord(o); if(allBench){ c.status="Bench"; if(!c.benchSince&&!prev0(c).benchSince) c.benchSince=rcToday(); } const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
       byKey.set(k,Object.assign(mergeKeep(Object.keys(prev).length?prev:null,c),tag,{updatedAt:new Date().toISOString()})); });
-    const recs=[...byKey.values()]; if(!recs.length){ toast("No rows with an Employee ID and Name."); return; }
+    let recs=[...byKey.values()]; if(!recs.length){ toast("No rows with an Employee ID and Name."); return; }
+    const G=await dupGuard(recs); if(!G) return; recs=G.recs;
     const existing=recs.filter(r=>(S.shards[shardOf(keyOf(r.id))]||{})[keyOf(r.id)]).length;
-    if(!confirm(`Import ${recs.length} employees into ${name}?\n\n${recs.length-existing} new, ${existing} already in AIONOS RMG (their details are kept and they're ${unit?"set to business unit "+unit:"tagged to "+name}).${skipped?`\n${skipped} rows skipped (no ID or name).`:""}`)) return;
+    if(!confirm(`Import ${recs.length} employees into ${name}?\n\n${recs.length-existing-G.removeKeys.length} new, ${existing+G.removeKeys.length} already in AIONOS RMG${G.removeKeys.length?` (${G.removeKeys.length} of them moved to the ID in your file)`:""} (their details are kept and they're ${unit?"set to business unit "+unit:"tagged to "+name}).${skipped?`\n${skipped} rows skipped (no ID or name).`:""}`)) return;
     const mv=statusMoves(recs); toast(`Importing ${recs.length} employees…`);
-    await saveRecords(recs,"merge");
+    undoBegin(`Upload to ${name} (${file.name})`);
+    try{ await saveRecords(recs,"merge"); if(G.removeKeys.length) await removeRecords(G.removeKeys); } finally{ await undoEnd(); }
     toast(`Done. ${recs.length} employees are in ${name}.${mv?" Billing: "+mv+".":""}`);
   }catch(err){ toast(err&&err.code?writeErr(err):"Couldn't read that file. Save it as .xlsx or .csv and try again."); }
 });
@@ -2767,11 +2770,13 @@ async function buApply(wb,{linked=false}={}){
     const rec=mergeKeep(prev||null,c); if(prev) rec.client=prev.client||""; else rec.client="";
     if(rec.status==="Bench"&&!rec.benchSince&&!(prev&&prev.benchSince)) rec.benchSince=rcToday();
     rec.updatedAt=new Date().toISOString(); byKey.set(k,rec); });
-  const recs=[...byKey.values()]; if(!recs.length) throw userErr("No rows with an Employee ID.");
+  let recs=[...byKey.values()]; if(!recs.length) throw userErr("No rows with an Employee ID.");
+  let G={recs,removeKeys:[]}; if(!linked){ G=await dupGuard(recs); if(!G) return null; recs=G.recs; newOnes=Math.max(0,newOnes-G.removeKeys.length); }
   const mv=statusMoves(recs);
   if(!linked&&!confirm(`Update bench data for ${recs.length} employees?\n\n${recs.length-newOnes} matched by Employee ID${newOnes?`, ${newOnes} new`:""}. Portfolios don't change.${noSt?"\n\nThe file has no billing status column, so everyone in it is marked Bench.":""}`)) return null;
   if(!linked) toast("Updating bench data…");
-  await saveRecords(recs,"merge");
+  if(!linked) undoBegin("Bench data upload");
+  try{ await saveRecords(recs,"merge"); if(G.removeKeys.length) await removeRecords(G.removeKeys); } finally{ if(!linked) await undoEnd(); }
   return `${recs.length} employee${recs.length===1?"":"s"}${mv?", "+mv:""}`;
 }
 $("#bu-file").addEventListener("change",async ev=>{
@@ -2818,15 +2823,15 @@ function bnSyncPreview(box,co,P,fname){
   const sec=(t,n,...c)=>el("div",{class:"dr-sec"},el("h4",null,`${t} (${n})`),...c);
   const go=el("button",{class:"btn primary",type:"button",disabled:!(P.dups.length||P.off.length||P.on.length)},"Apply these changes");
   go.onclick=async()=>{ if(!confirm(`Apply to ${co}?\n\n• Remove ${P.dups.length} duplicate record${P.dups.length===1?"":"s"}\n• Move ${P.off.length} off bench (to ${to.value==="Unknown"?"not set":to.value})\n• Mark ${P.on.length} as Bench\n\n${co} bench goes from ${P.before} to ${P.after}.`)) return;
-    go.disabled=true; go.textContent="Applying…";
+    go.disabled=true; go.textContent="Applying…"; undoBegin(`Bench sync for ${co} (${fname})`);
     try{
       for(const x of P.dups) await dupKeep(x.keep,[x.old],true);
       const now=new Date().toISOString(), recs=[];
       P.off.forEach(e=>recs.push(Object.assign(bnRaw(e),{id:e.id,status:to.value,benchSince:"",updatedAt:now})));
       P.on.forEach(e=>{ const r=bnRaw(e); recs.push(Object.assign(r,{id:e.id,status:"Bench",benchSince:r.benchSince||rcToday(),updatedAt:now})); });
       if(recs.length){ if(S.demoOn){ const m=new Map(recs.map(r=>[keyOf(r.id),r])); S.demo=S.demo.map(e=>m.has(e._key)?enrich(Object.assign({},e,m.get(e._key)),e._key):e); refreshAll(); } else await saveRecords(recs,"merge"); }
-      toast(`${co} bench synced: ${P.dups.length} duplicates removed, ${P.off.length} moved off bench, ${P.on.length} marked Bench.`); closeDrawer();
-    }catch(err){ go.disabled=false; go.textContent="Apply these changes"; toast(err&&err.code?writeErr(err):"Couldn't save the changes. Try again."); } };
+      await undoEnd(); toast(`${co} bench synced: ${P.dups.length} duplicates removed, ${P.off.length} moved off bench, ${P.on.length} marked Bench.`); closeDrawer();
+    }catch(err){ await undoEnd(); go.disabled=false; go.textContent="Apply these changes"; toast(err&&err.code?writeErr(err):"Couldn't save the changes. Try again."); } };
   box.replaceChildren(
     el("div",{class:"dr-sec"},el("p",null,el("b",null,`${co} bench: ${P.before} now → ${P.after} after sync`),` · ${P.file.length} people in ${fname}`)),
     P.dups.length?sec("Duplicates to remove (the file's ID is kept)",P.dups.length,tbl(P.dups.map(x=>el("tr",null,el("td",null,x.old.name),el("td",null,x.old.id+" (removed)"),el("td",null,x.keep.id+" (kept)"))),["Name","Old record","Kept record"])):null,
@@ -2847,6 +2852,7 @@ function renderBenchUtil(){
   head.replaceChildren(
     el("p",{class:"hint",style:"margin:0;flex:1"},"Bench, upcoming bench from project end dates, and positions closed through bench."),
     canW?el("button",{class:"btn",onclick:()=>$("#bu-file").click()},"Upload bench data"):null,
+    canW?undoBtn():null,
     canW?el("button",{class:"btn",title:"Make one company's bench match its complete bench list: removes duplicates and takes off bench anyone not in the file",onclick:bnSyncOpen},"Sync complete bench list"):null,
     canW?el("button",{class:"btn primary",onclick:()=>{ S.bu.pre=null; renderBenchUtil(); $("#bu-form")&&$("#bu-form").scrollIntoView({behavior:"smooth",block:"center"}); setTimeout(()=>$("#bu-emp")&&$("#bu-emp").focus(),300); }},"Close via bench"):null);
   const kp=el("div",{class:"kpis",style:"grid-template-columns:repeat(6,minmax(0,1fr))"});
@@ -5029,7 +5035,86 @@ async function joinerSync(){
     if(changed) await S.db.doc("app/joiner-sync").set({added:done,at:new Date().toISOString()});
   }catch(_){} finally{ S.njBusy=false; }
 }
+/* ===== Undo last upload: every upload saves the records it changes (as they were) before writing. =====
+   saveRecords / removeRecords note each key they touch while an upload is being captured; the copy is kept in
+   app/undo-last (+ app/undo-part-N), and "Undo last upload" puts those records back and removes people the upload added. */
+S.undoCap=null; S.undoInfo=null; S.undoMem=null;
+const UNDO_PART=250;
+function undoBegin(label){ S.undoCap={label,before:new Map()}; }
+function undoNote(keys){ const c=S.undoCap; if(!c) return;
+  for(const k of keys){ if(c.before.has(k)) continue;
+    const r=S.demoOn?(S.demo.find(e=>e._key===k)||null):((S.shards[shardOf(k)]||{})[k]||null);
+    c.before.set(k,r?JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(r).filter(([f])=>!f.startsWith("_"))))):null); } }
+async function undoEnd(){ const c=S.undoCap; S.undoCap=null; if(!c||!c.before.size) return;
+  const rows=[...c.before.entries()], meta={label:c.label,at:new Date().toISOString(),by:S.me||"",n:rows.length,restore:rows.filter(x=>x[1]).length,added:rows.filter(x=>!x[1]).length,parts:Math.ceil(rows.length/UNDO_PART)};
+  try{
+    if(S.demoOn) S.undoMem=rows;
+    else{ for(let i=0;i<meta.parts;i++) await withRetry(()=>S.db.doc("app/undo-part-"+i).set({rows:rows.slice(i*UNDO_PART,(i+1)*UNDO_PART)})); await withRetry(()=>S.db.doc("app/undo-last").set(meta)); }
+    S.undoInfo=meta;
+  }catch(_){ toast("The upload worked, but its undo copy couldn't be saved."); }
+  undoRender();
+}
+async function undoLast(){
+  const m=S.undoInfo; if(!m||!m.n||m.done){ toast("There's no upload to undo."); return; }
+  const when=new Date(m.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  if(!confirm(`Undo "${m.label}" (${when}${m.by?`, by ${m.by}`:""})?\n\n• ${m.restore} people go back to exactly how they were before it\n• ${m.added} people it added are removed\n\nAny change made to these people after that upload is undone too.`)) return;
+  try{
+    let rows=[];
+    if(S.demoOn) rows=S.undoMem||[];
+    else for(let i=0;i<m.parts;i++){ const d=await S.db.get("app/undo-part-"+i); rows=rows.concat((d&&d.rows)||[]); }
+    if(rows.length!==m.n){ toast("The undo copy is incomplete, so nothing was changed."); return; }
+    const have=new Set(S.emps.map(e=>e._key)), restore=rows.filter(x=>x[1]).map(x=>x[1]), del=rows.filter(x=>!x[1]&&have.has(x[0])).map(x=>x[0]);
+    toast("Undoing the last upload…");
+    if(S.demoOn){ const g=new Set(del), back=new Map(restore.map(r=>[keyOf(r.id),r])); S.demo=S.demo.filter(e=>!g.has(e._key)).map(e=>back.has(e._key)?enrich(Object.assign({},back.get(e._key)),e._key):e);
+      [...back.keys()].filter(k=>!S.demo.some(e=>e._key===k)).forEach(k=>S.demo.push(enrich(Object.assign({},back.get(k)),k))); refreshAll(); }
+    else{ if(restore.length) await saveRecords(restore,"merge"); if(del.length) await removeRecords(del); }
+    S.undoInfo=Object.assign({},m,{done:true,undoneAt:new Date().toISOString(),undoneBy:S.me||""});
+    if(!S.demoOn) await withRetry(()=>S.db.doc("app/undo-last").set(S.undoInfo));
+    toast(`Undone: ${restore.length} people restored, ${del.length} removed.`); undoRender();
+  }catch(err){ toast(err&&err.code?writeErr(err):"Couldn't undo. Try again."); }
+}
+function undoBtn(){ const m=S.undoInfo; if(!S.canWrite||!m||!m.n||m.done) return null;
+  const when=new Date(m.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  return el("button",{class:"btn",type:"button",title:`${m.label} · ${when}: ${m.restore} changed, ${m.added} added`,onclick:undoLast},"↩ Undo last upload"); }
+function undoRender(){ const box=$("#undo-box"); if(box){ const m=S.undoInfo, b=undoBtn();
+    box.replaceChildren(...(b?[el("p",{class:"hint",style:"margin:12px 0 6px"},`Last upload: ${m.label}, ${new Date(m.at).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})} (${m.restore} changed, ${m.added} added).`),b]:[])); }
+  if(S.tab==="benchutil"&&typeof renderBenchUtil==="function") try{ renderBenchUtil(); }catch(_){} }
+
+/* ===== Duplicate guard: before an upload adds "new" people, look for the same name in the same company under another ID ===== */
+function dupGuardFind(recs){
+  const byKey=new Map(S.emps.map(e=>[e._key,e])), idx=new Map(), fileKeys=new Set(recs.map(r=>keyOf(r.id)));
+  S.emps.forEach(e=>{ const n=dupName(e.name); if(n.length<3) return; if(!idx.has(n)) idx.set(n,[]); idx.get(n).push(e); });
+  const out=[], taken=new Set();
+  recs.forEach((r,i)=>{ if(byKey.has(keyOf(r.id))) return; const n=dupName(r.name); if(n.length<3) return;
+    // the file says the company (entity, client or a partner ID) → same company only; otherwise any company
+    const co=partnerOf(r)||"AIONOS", said=!!(partnerOf(r)||String(r.entity||"").trim()||String(r.client||"").trim());
+    const c=(idx.get(n)||[]).filter(e=>(!said||(partnerOf(e)||"AIONOS")===co)&&!fileKeys.has(e._key)&&!taken.has(e._key));
+    if(c.length===1){ out.push({i,rec:r,old:c[0]}); taken.add(c[0]._key); } });
+  return out;
+}
+function dupGuardAsk(M){ return new Promise(done=>{
+  const d=$("#drawer"), fin=v=>{ closeDrawer(); done(v); };
+  d.replaceChildren(el("div",{class:"dr-head"},el("h2",null,`${M.length} ${M.length===1?"person looks":"people look"} already in RMG`),el("p",null,"Same name as someone already in RMG, but a different Employee ID in your file. Adding them would count them twice.")),
+    el("div",{class:"dr-body"},el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,el("th",{class:"nosort"},"Name · ID in RMG → ID in your file"))),
+      el("tbody",null,...M.slice(0,300).map(x=>el("tr",null,el("td",{class:"who"},el("b",null,x.rec.name),el("span",null,[partnerOf(x.old)||"AIONOS",x.old.status].filter(Boolean).join(" · ")),el("span",null,`${x.old.id} → ${x.rec.id}`))))))),
+      M.length>300?el("p",{class:"hint"},`…and ${M.length-300} more`):null,
+      el("p",{class:"hint",style:"margin-top:10px"},"Update: each person keeps one record, with the ID from your file and your file's details; anything only the old record had is kept.")),
+    el("div",{class:"dr-foot",style:"flex-wrap:wrap;gap:8px"},el("button",{class:"btn primary",onclick:()=>fin("merge")},"Update the existing people (recommended)"),
+      el("button",{class:"btn",onclick:()=>fin("new")},"Add them as new people"),el("button",{class:"btn ghost",onclick:()=>fin(null)},"Cancel upload")));
+  d.classList.remove("full"); d.classList.add("on"); $("#scrim").classList.add("on");
+  $("#scrim").addEventListener("click",()=>done(null),{once:true});
+}); }
+// returns {recs, removeKeys} or null when cancelled
+async function dupGuard(recs){
+  const M=dupGuardFind(recs); if(!M.length) return {recs,removeKeys:[]};
+  const ch=await dupGuardAsk(M); if(!ch) return null; if(ch==="new") return {recs,removeKeys:[]};
+  const out=recs.slice(), rm=[];
+  M.forEach(x=>{ const old=S.demoOn?x.old:((S.shards[shardOf(x.old._key)]||{})[x.old._key]||{}); const base=Object.fromEntries(Object.entries(old).filter(([f])=>!f.startsWith("_")));
+    out[x.i]=Object.assign(mergeKeep(base,x.rec),{id:x.rec.id}); rm.push(x.old._key); });
+  return {recs:out,removeKeys:rm};
+}
 async function saveRecords(recs, mode, onProgress){
+  undoNote(recs.map(r=>keyOf(r.id))); if(mode==="replace") undoNote(S.emps.map(e=>e._key));
   if(S.demoOn){ // local only
     const map=new Map(S.demo.map(e=>[e._key,e]));
     if(mode==="replace") map.clear();
@@ -5069,7 +5154,7 @@ function njReview(){
   d.classList.add("full","on"); $("#scrim").classList.add("on");
 }
 async function removeRecords(keys){
-  if(!keys.length) return;
+  if(!keys.length) return; undoNote(keys);
   if(S.demoOn){ const g=new Set(keys); S.demo=S.demo.filter(e=>!g.has(e._key)); refreshAll(); return; }
   const byShard=new Map(); keys.forEach(k=>{ const i=shardOf(k); if(!byShard.has(i)) byShard.set(i,[]); byShard.get(i).push(k); });
   for(const [i,ks] of byShard){ const rows=Object.assign({},S.shards[i]||{}); ks.forEach(k=>delete rows[k]); await withRetry(()=>S.db.doc(shardPath(i)).set({rows})); }
@@ -5152,13 +5237,14 @@ async function readFile(file){
       const mode=modeSel.value;
       if(mode==="replace" && !confirm(`Replace all employee data with ${dedup.length} employees from ${file.name}? Anyone not in this file will be removed for everyone.`)) return;
       if(mode==="remove"){
+        undoBegin(`Remove upload (${file.name})`);
         const have=new Map(activeList().map(e=>[e._key,e])), keys=[...new Set(dedup.map(r=>keyOf(r.id)))].filter(k=>have.has(k)), miss=dedup.length-keys.length;
         if(!keys.length){ toast("None of these Employee IDs are in AIONOS RMG."); return; }
         const list=keys.map(k=>{ const e=have.get(k); return `${e.id}  ${e.name}${partnerOf(e)?` (${partnerOf(e)})`:""}`; });
         if(!confirm(`Delete these ${keys.length} employee${keys.length===1?"":"s"} from AIONOS RMG for everyone?${miss?` (${miss} ID${miss===1?"":"s"} in the file are not in the app and are skipped.)`:""}\n\n${list.slice(0,25).join("\n")}${list.length>25?`\n…and ${list.length-25} more`:""}\n\nNobody else changes.`)) return;
         go_.disabled=true;
         try{ await removeRecords(keys); toast(`Removed ${keys.length} employee${keys.length===1?"":"s"}.`); }catch(err){ toast(writeErr(err)); }
-        go_.disabled=false; return;
+        await undoEnd(); go_.disabled=false; return;
       }
       if(mode!=="replace" && leaving.length && !confirm(`${leaving.length} people marked as left (Inactive) in ${file.name} will be removed from AIONOS RMG for everyone. Continue?`)) return;
       go_.disabled=true; prog.classList.remove("hidden");
@@ -5173,9 +5259,11 @@ async function readFile(file){
         if(!pending.length){ toast(notFound?`None of these Employee IDs are in AIONOS RMG yet (${notFound} not found).`:"No billing status values found in the file."); go_.disabled=false; prog.classList.add("hidden"); return; }
       }
       else if(mode!=="replace") pending=pending.map(r=>{ const k=keyOf(r.id); return mergeKeep((S.shards[shardOf(k)]||{})[k],r); });
+      let dupRm=[]; if(mode==="merge"){ const G=await dupGuard(pending); if(!G){ go_.disabled=false; prog.classList.add("hidden"); return; } pending=G.recs; dupRm=G.removeKeys; }
       const mv=statusMoves(pending);
-      try{ await saveRecords(pending,saveMode,p=>prog.firstChild.style.width=(p*100)+"%"); if(mode!=="replace") await removeRecords(leaving); toast(mode==="status"?`Bench, billing and project updated for ${fmt(pending.length)} employees.${profileCols.length?" Skills, experience and other columns were not imported: use Merge for those.":""}${mv?" "+mv+".":""}${notFound?` ${notFound} IDs not found, skipped.`:""}`:`Imported ${fmt(pending.length)} employees.${mv?" Billing: "+mv+".":""}${leaving.length&&mode!=="replace"?` ${fmt(leaving.length)} leavers removed.`:""}`); out.replaceChildren(el("p",{class:"hint",style:"margin-top:12px;color:var(--good)"},`Done. ${fmt(pending.length)} employees are live for the team${leaving.length&&mode!=="replace"?`; ${fmt(leaving.length)} leavers removed`:""}.`)); pending=null; }
-      catch(err){ toast(writeErr(err)); go_.disabled=false; }
+      undoBegin(`${mode==="replace"?"Replace":mode==="status"?"Bench / billing update":"Merge"} upload (${file.name})`);
+      try{ await saveRecords(pending,saveMode,p=>prog.firstChild.style.width=(p*100)+"%"); if(mode!=="replace") await removeRecords([...leaving,...dupRm]); await undoEnd(); toast(mode==="status"?`Bench, billing and project updated for ${fmt(pending.length)} employees.${profileCols.length?" Skills, experience and other columns were not imported: use Merge for those.":""}${mv?" "+mv+".":""}${notFound?` ${notFound} IDs not found, skipped.`:""}`:`Imported ${fmt(pending.length)} employees.${mv?" Billing: "+mv+".":""}${leaving.length&&mode!=="replace"?` ${fmt(leaving.length)} leavers removed.`:""}`); out.replaceChildren(el("p",{class:"hint",style:"margin-top:12px;color:var(--good)"},`Done. ${fmt(pending.length)} employees are live for the team${leaving.length&&mode!=="replace"?`; ${fmt(leaving.length)} leavers removed`:""}.`)); pending=null; }
+      catch(err){ await undoEnd(); toast(writeErr(err)); go_.disabled=false; }
     }},`Import ${fmt(dedup.length)} employees`);
     out.replaceChildren(
       el("div",{class:"health",style:"margin-top:14px"},el("div",null,el("span",null,"Rows ready"),el("b",null,fmt(dedup.length))),el("div",null,el("span",null,"Will update existing"),el("b",null,fmt(upd))),el("div",null,el("span",null,"New employees"),el("b",null,fmt(dedup.length-upd))),skipped?el("div",null,el("span",null,"Skipped (no ID or name)"),el("b",null,fmt(skipped))):null,
@@ -5916,6 +6004,7 @@ async function startData(){
   { const r=await sb.auth.getSession(); S.me=((r&&r.data&&r.data.session&&r.data.session.user&&r.data.session.user.email)||"").toLowerCase(); acctSync(); }
   S.db=ledgerDb; S.canWrite=true;
   try{ const v=await ledgerDb.get("app/viewers"); S.viewers=(v&&Array.isArray(v.emails))?v.emails.map(x=>String(x).toLowerCase()):[]; }catch(_){}
+  try{ const u=await ledgerDb.get("app/undo-last"); S.undoInfo=u&&u.n?u:null; setTimeout(undoRender,0); }catch(_){}
   try{ const v=await ledgerDb.get("app/readonly"); S.roList=(v&&Array.isArray(v.emails))?v.emails.map(x=>String(x).toLowerCase()):[]; }catch(_){}
   if(S.me&&S.roList.includes(S.me)&&!AI_ADMINS.includes(S.me)){ S.ro=true; S.canWrite=false; document.body.classList.add("readonly"); setTimeout(()=>toast("You have view-only access: you can see everything but not change it."),1200); }
   if(lgMode==="leader"&&!lgModeGet()) lgModeSet("leader"); // already signed in and opened the leadership link
