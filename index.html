@@ -1702,9 +1702,10 @@ $("#pf-file").addEventListener("change",async ev=>{
     const rows=prepRows(empRows(wb));
     const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
     if(!Object.values(map).includes("id")||!Object.values(map).includes("name")){ toast("Couldn't find Employee ID and Name columns in that file."); return; }
-    const byKey=new Map(); let skipped=0;
+    const allBench=!Object.values(map).includes("status")&&confirm("This file has no billing status column.\n\nIs everyone in it on bench?\n\nOK = mark everyone as Bench\nCancel = import without changing anyone's status");
+    const byKey=new Map(); let skipped=0; const prev0=c=>(S.shards[shardOf(keyOf(c.id))]||{})[keyOf(c.id)]||{};
     rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()||!String(o.name??"").trim()){skipped++;return;}
-      const c=cleanRecord(o); const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
+      const c=cleanRecord(o); if(allBench){ c.status="Bench"; if(!c.benchSince&&!prev0(c).benchSince) c.benchSince=rcToday(); } const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k]||{};
       byKey.set(k,Object.assign(mergeKeep(Object.keys(prev).length?prev:null,c),tag,{updatedAt:new Date().toISOString()})); });
     const recs=[...byKey.values()]; if(!recs.length){ toast("No rows with an Employee ID and Name."); return; }
     const existing=recs.filter(r=>(S.shards[shardOf(keyOf(r.id))]||{})[keyOf(r.id)]).length;
@@ -2758,16 +2759,17 @@ async function buApply(wb,{linked=false}={}){
   const rows=prepRows(empRows(wb));
   const map=mapHeaders(rows.length?Object.keys(rows[0]):[]);
   if(!Object.values(map).includes("id")) throw userErr("Couldn't find an Employee ID column in that file.");
+  const noSt=!Object.values(map).includes("status"); // a bench list without a status column: everyone in it is on bench
   const byKey=new Map(); let newOnes=0;
   rows.forEach(r=>{ const o={}; for(const [h,k] of Object.entries(map)) o[k]=r[h]; if(!String(o.id??"").trim()) return;
-    const c=cleanRecord(o); const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k];
+    const c=cleanRecord(o); if(noSt) c.status="Bench"; const k=keyOf(c.id); const prev=(S.shards[shardOf(k)]||{})[k];
     if(!prev&&!String(c.name||"").trim()) return; if(!prev) newOnes++;
     const rec=mergeKeep(prev||null,c); if(prev) rec.client=prev.client||""; else rec.client="";
     if(rec.status==="Bench"&&!rec.benchSince&&!(prev&&prev.benchSince)) rec.benchSince=rcToday();
     rec.updatedAt=new Date().toISOString(); byKey.set(k,rec); });
   const recs=[...byKey.values()]; if(!recs.length) throw userErr("No rows with an Employee ID.");
   const mv=statusMoves(recs);
-  if(!linked&&!confirm(`Update bench data for ${recs.length} employees?\n\n${recs.length-newOnes} matched by Employee ID${newOnes?`, ${newOnes} new`:""}. Portfolios don't change.`)) return null;
+  if(!linked&&!confirm(`Update bench data for ${recs.length} employees?\n\n${recs.length-newOnes} matched by Employee ID${newOnes?`, ${newOnes} new`:""}. Portfolios don't change.${noSt?"\n\nThe file has no billing status column, so everyone in it is marked Bench.":""}`)) return null;
   if(!linked) toast("Updating bench data…");
   await saveRecords(recs,"merge");
   return `${recs.length} employee${recs.length===1?"":"s"}${mv?", "+mv:""}`;
