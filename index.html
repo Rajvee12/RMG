@@ -2819,7 +2819,7 @@ function bnSyncOpen(){
 }
 function bnSyncPreview(box,co,P,fname){
   const tbl=(rows,cols)=>el("div",{class:"twrap"},el("table",{class:"t"},el("thead",null,el("tr",null,cols.map(c=>el("th",{class:"nosort"},c)))),el("tbody",null,...rows)));
-  const to=el("select",{class:"inp",style:"max-width:220px"},...["Billable","Non-billable","Unknown"].map(s=>el("option",{value:s},s==="Unknown"?"Not set (check later)":s)));
+  const to=el("select",{class:"inp",style:"max-width:220px"},...["Unknown","Billable","Non-billable"].map(s=>el("option",{value:s,selected:s==="Unknown"},s==="Unknown"?"Not set (check later)":s)));
   const sec=(t,n,...c)=>el("div",{class:"dr-sec"},el("h4",null,`${t} (${n})`),...c);
   const go=el("button",{class:"btn primary",type:"button",disabled:!(P.dups.length||P.off.length||P.on.length)},"Apply these changes");
   go.onclick=async()=>{ if(!confirm(`Apply to ${co}?\n\n• Remove ${P.dups.length} duplicate record${P.dups.length===1?"":"s"}\n• Move ${P.off.length} off bench (to ${to.value==="Unknown"?"not set":to.value})\n• Mark ${P.on.length} as Bench\n\n${co} bench goes from ${P.before} to ${P.after}.`)) return;
