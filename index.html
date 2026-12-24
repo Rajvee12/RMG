@@ -2459,7 +2459,11 @@ function dupCrossGroups(){
   // the AIONOS copy looks mis-loaded: no entity, or an ID in a partner's format (W015, WH068, CA-IND-…)
   const odd=e=>!partnerOf(e)&&(!String(e.entity||"").trim()||/^\s*(wh?-?\d|ca-)/i.test(String(e.id||"")));
   // each group = the one partner record + the mis-loaded AIONOS copies only, so "Keep this one" can't remove an unrelated namesake
-  return [...m.values()].map(a=>{ const pt=a.filter(e=>partnerOf(e)), od=a.filter(odd); return pt.length===1&&od.length?[pt[0],...od]:null; }).filter(Boolean)
+  // the copy's ID format points to its company (W015/WH068 → Whilter, CA-… → Cloud Analogy) when several partners share the name
+  const hint=e=>{ const id=String(e.id||"").trim(); return /^wh?-?\d/i.test(id)?"Whilter":/^ca-/i.test(id)?"Cloud Analogy":""; };
+  return [...m.values()].flatMap(a=>{ const pt=a.filter(e=>partnerOf(e)), od=a.filter(odd); if(!pt.length||!od.length) return [];
+      if(pt.length===1) return [[pt[0],...od]];
+      return od.map(o=>{ const c=pt.filter(e=>partnerOf(e)===hint(o)); return c.length===1?[c[0],o]:null; }).filter(Boolean); })
     .sort((a,b)=>((b.some(e=>e.status==="Bench"))-(a.some(e=>e.status==="Bench")))||String(a[0].name).localeCompare(String(b[0].name)));
 }
 function dupGroups(){
