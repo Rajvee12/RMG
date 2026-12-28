@@ -1256,6 +1256,7 @@ h1,h2,h3,.kpi .v,.pf-card .hc{font-family:var(--display)}
               <div id="imp-preview"></div>
               <div id="undo-box" class="write-only"></div>
             </div>
+            <div class="panel hidden" id="bk-panel"></div>
             <div class="panel">
               <h3>Template and export</h3>
               <p class="hint">Start from the template so every column maps cleanly.</p>
@@ -1554,8 +1555,49 @@ function refreshAll(){
   renderPfNav();
   renderTab();
 }
+/* ===== Backups (RMG admins): daily automatic copy of all data, kept 14 days; back up now; restore people data or everything ===== */
+S.bk={list:null,err:"",busy:false,loaded:false};
+async function bkCall(q,method){
+  let session=null; try{ session=(await sb.auth.getSession()).data.session; }catch(_){}
+  if(!session) throw {message:"Sign in again."};
+  let r; try{ r=await fetch("/api/backup?"+q,{method:method||"GET",headers:{authorization:"Bearer "+session.access_token}}); }catch(_){ throw {message:"Couldn't reach the site."}; }
+  const d=await r.json().catch(()=>null);
+  if(r.status===404&&!d) throw {message:"The backup service isn't deployed yet."};
+  if(!r.ok||!d) throw {message:(d&&d.message)||`The site answered ${r.status}.`};
+  return d;
+}
+const bkWhen=iso=>new Date(iso).toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"});
+async function bkLoad(){ S.bk.loaded=true; S.bk.err=""; try{ const d=await bkCall("list=1"); S.bk.list=d.backups||[]; }catch(e){ S.bk.err=e.message||"Couldn't load backups."; } renderBackups(); }
+async function bkNow(){ if(S.bk.busy) return; S.bk.busy=true; renderBackups(); toast("Backing up all RMG data…");
+  try{ const d=await bkCall("now=1","POST"); toast(`Backup done: ${fmt(d.backup.people)} people, ${d.backup.docs} documents.`); await bkLoad(); }
+  catch(e){ toast("Backup didn't work: "+(e.message||"try again")); } S.bk.busy=false; renderBackups(); }
+async function bkRestore(m,scope){
+  const what=scope==="all"?"EVERYTHING (people, TA, demand, reports and settings)":"PEOPLE DATA (employees, bench, billing)";
+  if(!confirm(`Restore ${what} to how it was on ${bkWhen(m.at)}?\n\nThe backup has ${fmt(m.people)} people.\nEvery change made after that time to this data is replaced.\n\nA backup of the current data is taken first, so you can restore it back.`)) return;
+  if(scope==="all"&&prompt('Type RESTORE to confirm restoring everything.')!=="RESTORE") return;
+  S.bk.busy=true; renderBackups(); toast("Restoring…");
+  try{ const d=await bkCall(`restore=${encodeURIComponent(m.id)}&scope=${scope}`,"POST");
+    toast(`Restored ${fmt(d.people)} people from ${bkWhen(m.at)}. Reloading…`); setTimeout(()=>location.reload(),1800); }
+  catch(e){ toast("Restore didn't work: "+(e.message||"try again")); S.bk.busy=false; renderBackups(); } }
+function renderBackups(){
+  const box=$("#bk-panel"); if(!box) return;
+  if(!S.me||!AI_ADMINS.includes(S.me)||S.demoOn){ box.classList.add("hidden"); return; } box.classList.remove("hidden");
+  if(!S.bk.loaded){ bkLoad(); }
+  const L=S.bk.list||[], dis=S.bk.busy;
+  box.replaceChildren(el("h3",null,"Backups"),
+    el("p",{class:"hint"},"A full copy of all RMG data is saved automatically every night (about midnight IST) and kept for 14 days. Restore people data if an upload went wrong, or everything if needed. A backup of the current data is always taken first."),
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"},el("button",{class:"btn primary",disabled:dis,onclick:bkNow},"Back up now"),el("button",{class:"btn ghost",disabled:dis,onclick:bkLoad},"Refresh")),
+    S.bk.err?el("p",{class:"hint",style:"color:var(--bad)"},S.bk.err):
+    !S.bk.list?el("p",{class:"hint"},"Loading backups…"):
+    !L.length?el("p",{class:"hint"},"No backups yet. Click Back up now to make the first one."):
+    el("div",{class:"twrap"},el("table",{class:"t notools"},el("thead",null,el("tr",null,["Backup","People",""].map(h=>el("th",{class:"nosort"},h)))),
+      el("tbody",null,...L.map(m=>el("tr",null,
+        el("td",{class:"who"},el("b",null,bkWhen(m.at)),el("span",null,m.label==="manual"?`Manual, by ${m.by}`:m.label==="before-restore"?`Before a restore, by ${m.by}`:"Daily automatic")),
+        el("td",{class:"num"},fmt(m.people)),
+        el("td",null,el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},el("button",{class:"btn sm",disabled:dis,onclick:()=>bkRestore(m,"people")},"Restore people"),el("button",{class:"btn sm ghost",disabled:dis,onclick:()=>bkRestore(m,"all")},"Restore everything")))))))));
+}
 function renderTab(){
-  const r={kudos:renderKudos,whatif:renderWhatIf,home:renderHome,overview:renderOverview,directory:renderDirectory,finder:renderFinder,bench:renderBench,portfolio:renderPortfolio,demand:renderDemand,revenue:renderRevenue,alloc:renderAlloc,dq:renderDq,sla:renderSla,leader:renderLeader,pa:renderPa,benchutil:renderBenchUtil,recruit:renderRecruit,matrix:renderMatrix,manage:()=>{ renderManage(); renderNbPanel(); renderAiPanel(); },agent:renderAgent}[S.tab];
+  const r={kudos:renderKudos,whatif:renderWhatIf,home:renderHome,overview:renderOverview,directory:renderDirectory,finder:renderFinder,bench:renderBench,portfolio:renderPortfolio,demand:renderDemand,revenue:renderRevenue,alloc:renderAlloc,dq:renderDq,sla:renderSla,leader:renderLeader,pa:renderPa,benchutil:renderBenchUtil,recruit:renderRecruit,matrix:renderMatrix,manage:()=>{ renderManage(); renderNbPanel(); renderAiPanel(); renderBackups(); },agent:renderAgent}[S.tab];
   r && r();
 }
 
@@ -5494,7 +5536,7 @@ function makeLedgerDb(){
   async function fetchDoc(path){ const {data,error}=await sb.from("ledger_docs").select("data").eq("path",path).maybeSingle(); if(error) throw sbErr(error); return data?data.data:null; }
   const roBlock=()=>{ if(S.ro) throw {code:"invalid_argument",message:"view only"}; };
   return {
-    async preload(){ const {data,error}=await sb.from("ledger_docs").select("path,data"); if(error) throw sbErr(error); (data||[]).forEach(r=>cache.set(r.path,r.data)); },
+    async preload(){ const {data,error}=await sb.from("ledger_docs").select("path,data").not("path","like","backup/%"); if(error) throw sbErr(error); (data||[]).forEach(r=>cache.set(r.path,r.data)); },
     refresh(path){ if(listeners.has(path)) fetchDoc(path).then(d=>emit(path,d)).catch(()=>{}); },
     async get(path){ const d=await fetchDoc(path); if(JSON.stringify(d)!==JSON.stringify(cache.get(path))) emit(path,d); return d; },
     doc(path){ return {
