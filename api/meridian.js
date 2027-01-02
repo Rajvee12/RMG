@@ -16,6 +16,7 @@
 //   MERIDIAN_KEY          older plain key, used only when no private key is set
 //   MERIDIAN_URL    default https://meridian.southindia.cloudapp.azure.com:8443
 //   MERIDIAN_AGENT  default rmg-agent-2
+//   MERIDIAN_SOURCING_AGENT  default sourcing-agent: the recruiters' Sourcing assistant (POST/GET with agent "sourcing")
 //   SUPABASE_URL, SUPABASE_ANON_KEY  defaults match index.html
 //
 // GET  ?ping=1                        -> { ok, agent } when Meridian accepts the key (opens a conversation, sends nothing)
@@ -25,6 +26,8 @@ const SB_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_JuFmt8_yIAtaks92
 const ALLOWED_DOMAIN = "aionos.ai";
 const MD_URL = (process.env.MERIDIAN_URL || "https://meridian.southindia.cloudapp.azure.com:8443").replace(/\/+$/, "");
 const MD_AGENT = process.env.MERIDIAN_AGENT || "rmg-agent-2";
+const MD_SRC_AGENT = String(process.env.MERIDIAN_SOURCING_AGENT || "sourcing-agent").trim();
+const agentOf = k => k === "sourcing" ? MD_SRC_AGENT : MD_AGENT;
 const ANSWER_WAIT_MS = 50e3; // stay under the function's 60 s limit; longer answers are picked up with GET
 
 const fail = (res, status, error, message) => res.status(status).json({ error, message });
@@ -85,8 +88,8 @@ async function signedInUser(req) {
   return (u.email || "").toLowerCase().endsWith("@" + ALLOWED_DOMAIN) ? u : null;
 }
 
-async function meridian(path, { method = "GET", body, timeout = 15e3 } = {}) {
-  const call = bearer => fetch(`${MD_URL}/api/agents/${encodeURIComponent(MD_AGENT)}/conversations${path}`, {
+async function meridian(path, { method = "GET", body, timeout = 15e3, agent = MD_AGENT } = {}) {
+  const call = bearer => fetch(`${MD_URL}/api/agents/${encodeURIComponent(agent)}/conversations${path}`, {
     method,
     headers: { authorization: "Bearer " + bearer, "content-type": "application/json" },
     body: body && JSON.stringify(body),
@@ -110,16 +113,16 @@ async function meridian(path, { method = "GET", body, timeout = 15e3 } = {}) {
   return last;
 }
 
-async function startConversation(email) {
-  const r = await meridian("", { method: "POST", body: { customer_id: email } });
+async function startConversation(email, agent = MD_AGENT) {
+  const r = await meridian("", { method: "POST", body: { customer_id: email }, agent });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.conversation_id) throw Object.assign(new Error(`Meridian refused a new conversation (${r.status}).`), { status: r.status });
   return d.conversation_id;
 }
 
 // The newest turn of a conversation, as { status, reply }; "pending" while it is still running or waiting for a sign-off
-async function latestTurn(conv) {
-  const r = await meridian(`/${encodeURIComponent(conv)}`);
+async function latestTurn(conv, agent = MD_AGENT) {
+  const r = await meridian(`/${encodeURIComponent(conv)}`, { agent });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(`Meridian answered ${r.status} reading the conversation.`), { status: r.status });
   if (d.running) return { status: "pending", reply: "" };
@@ -184,26 +187,29 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") {
       const conv = String(req.query.conversation_id || "");
       if (!idOk(conv)) return fail(res, 400, "bad_request", "Missing conversation id.");
-      return res.status(200).json(Object.assign({ conversation_id: conv }, await latestTurn(conv)));
+      return res.status(200).json(Object.assign({ conversation_id: conv }, await latestTurn(conv, agentOf(String(req.query.agent || "")))));
     }
     if (req.method !== "POST") return fail(res, 405, "bad_request", "Use POST.");
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    const kind = body.agent === "sourcing" ? "sourcing" : "", agent = agentOf(kind);
     const question = String(body.message || "").trim().slice(0, 4000);
     if (!question) return fail(res, 400, "bad_request", "Ask a question.");
     const context = String(body.context || "").trim().slice(0, 20000);
-    const withContext = context
+    const withContext = context && kind === "sourcing"
+      ? `${question}\n\n---\nThe role brief and RMG data for this sourcing request (role details, its pipeline and sourcing so far, people on bench with their skills; no contact details):\n${context}`
+      : context
       ? `${question}\n\n---\nA guide to the AIONOS RMG app (for how-to questions and for sending the user to the right screen) and live figures from it, for answering the question above. They are current and cover data your database views may not hold (IndiGo recruiters, sourcing, bench utilisation, new billable joiners, SLA items). Prefer them for those topics, use your database for anything more detailed, and say which you used. Keep later answers in this conversation consistent with them.\n\n${context}`
       : question;
-    let conv = idOk(body.conversation_id) ? body.conversation_id : await startConversation(user.email);
+    let conv = idOk(body.conversation_id) ? body.conversation_id : await startConversation(user.email, agent);
 
     let used = !!context;
-    const send = message => meridian(`/${encodeURIComponent(conv)}/messages`, { method: "POST", body: { message }, timeout: ANSWER_WAIT_MS });
+    const send = message => meridian(`/${encodeURIComponent(conv)}/messages`, { method: "POST", body: { message }, timeout: ANSWER_WAIT_MS, agent });
     let r;
     try {
       r = await send(withContext);
       // 409: the conversation ended (30 minutes idle); 404: it no longer exists. Start a fresh one once.
-      if (r.status === 409 || r.status === 404) { conv = await startConversation(user.email); r = await send(withContext); }
+      if (r.status === 409 || r.status === 404) { conv = await startConversation(user.email, agent); r = await send(withContext); }
       // a message too long for Meridian: ask the question on its own
       if (used && [400, 413, 422].includes(r.status)) { used = false; r = await send(question); }
     } catch (e) { if (e && e.name === "TimeoutError") return res.status(200).json({ conversation_id: conv, status: "pending", reply: "", context_used: used }); throw e; }
@@ -212,6 +218,8 @@ module.exports = async function handler(req, res) {
     if (!r.ok) return fail(res, 502, "meridian", (d && (d.message || d.error)) || `Meridian answered ${r.status}.`);
     return res.status(200).json({ conversation_id: conv, status: d.status === "paused" ? "pending" : d.status || "pending", reply: d.reply || "", context_used: used });
   } catch (e) {
+    if (e && e.status === 404 && (req.body && (typeof req.body === "string" ? /"agent"\s*:\s*"sourcing"/.test(req.body) : req.body.agent === "sourcing") || String(req.query.agent || "") === "sourcing"))
+      return fail(res, 404, "agent_missing", `There is no agent called ${MD_SRC_AGENT} on Meridian yet. Create it and allow the RMG system (rmg-web-app) to call it, or set MERIDIAN_SOURCING_AGENT in Vercel.`);
     if (e && (e.status === 401 || e.status === 403)) return fail(res, 502, "meridian_key", signing()
       ? `Meridian refused the signed token (${e.status}) in every layout tried.${refusals.length ? " Meridian said: " + (() => { const seen = new Map(); refusals.forEach(x => { const m = x.match(/^([^:]+): (.*)$/) || [0, "?", x]; const k = m[2].replace(/"[^"]{20,}"/g, '"…"'); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(m[1]); }); return [...seen].map(([k, v]) => `${v.join(", ")} → ${k}`).join(" | "); })() + "." : ""} Check that MERIDIAN_PRIVATE_KEY is RMG WEB APP's key (${KID}) and that the system's client id is ${CLIENT_ID}.`
       : `Meridian refused the key (${e.status}). Add MERIDIAN_PRIVATE_KEY and MERIDIAN_KEY_ID in Vercel and redeploy.`);
