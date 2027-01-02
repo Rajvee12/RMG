@@ -2154,7 +2154,10 @@ function lpData(nMonths){
   const yms=[]; for(let i=nMonths;i>=1;i--){ const d=new Date(y,m-i,1); yms.push(lpIso(d).slice(0,7)); }
   const yms3=[]; for(let i=3;i>=1;i--){ const d=new Date(y,m-i,1); yms3.push(lpIso(d).slice(0,7)); }
   const roleBy=new Map(C.roles.map(r=>[r.key,r]));
-  const cands=C.cands.map(c=>{ const lv=LP_LV[String(c.stage||"").toLowerCase().trim()]; const r=roleBy.get(c.role); return lv==null?null:Object.assign({},c,{lv,ext:r?!!r.extHire:false,src:r?r.joinSrc:"",bill:r?billKind(r.billable):"",acc:c.account||(r&&r.account)||"",rec:lpRec(c.recruiter||(r&&r.recruiter))||"—"}); }).filter(Boolean);
+  // a pipeline row whose role has no account ("CX Delivery") or a different one: match by title when only one role has it
+  const byTitle=new Map(); C.roles.forEach(r=>{ const k=String(r.title||"").toLowerCase().replace(/[^a-z0-9]/g,""); byTitle.set(k,byTitle.has(k)?null:r); });
+  const roleOf=c=>roleBy.get(c.role)||byTitle.get(String(c.title||String(c.role||"").split("|")[0]).toLowerCase().replace(/[^a-z0-9]/g,""))||null;
+  const cands=C.cands.map(c=>{ const lv=LP_LV[String(c.stage||"").toLowerCase().trim()]; const r=roleOf(c); return lv==null?null:Object.assign({},c,{lv,ext:r?!!r.extHire:false,src:r?r.joinSrc:"",bill:r?billKind(r.billable):"",acc:c.account||(r&&r.account)||"",rec:lpRec(c.recruiter||(r&&r.recruiter))||"—"}); }).filter(Boolean);
   const inR=(c,p,q)=>c.date&&c.date>=p&&c.date<=q, win=cands.filter(c=>inR(c,A0,A1)), q3=cands.filter(c=>inR(c,P0,A1));
   const isB=c=>/bench|internal|redeploy/i.test(c.src||"");
   const fun=L=>({shared:L.filter(c=>c.lv>=1&&c.stage!=="To be shared").length,short:L.filter(c=>c.lv>=2).length,iv:L.filter(c=>c.lv>=3).length,off:L.filter(c=>c.lv>=4).length,join:L.filter(c=>c.lv===5).length,decl:L.filter(c=>/offer declined|dropped/i.test(c.stage)).length});
