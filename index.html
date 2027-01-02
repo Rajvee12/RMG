@@ -2131,6 +2131,206 @@ async function sharePublish(force){
   try{ await S.db.doc("share/leadership").set({data,at:new Date().toISOString()}); S.share.last=sig; }catch(_){}
 }
 function shareKeyNew(){ const b=new Uint8Array(24); crypto.getRandomValues(b); return btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+/* ===== Leadership pack (A–H): open indents / IVs / selection ratio / closures, recruiter productivity, forecast,
+   joinings, offer dropouts, freshers, hiring pyramid (3 months) and bench ageing. Built live from the AIONOS TA tracker
+   and RMG's bench data; opens as slides to present or save as PDF, plus an Excel with the details. ===== */
+S.lp={months:2};
+const LP_LV={"to be shared":0,"shared":1,"cv rejected":1,"screening rejected":1,"hold":1,"on hold":1,"shortlisted":2,"interview scheduled":3,"interviewing":3,"interview rejected":3,"offered":4,"offer declined":4,"dropped (post-offer)":4,"joined":5};
+const LP_FR=/intern|trainee|fresher|technocrat|graduate|\bget\b/i;
+const LP_ORD=["Leadership","Senior / Lead","Mid-level","Junior","Fresher / Intern"];
+function lpLevel(t){ t=String(t||"").toLowerCase();
+  if(/\bl2\/l3\b|\bl3\b/.test(t)) return "Senior / Lead"; if(LP_FR.test(t)) return "Fresher / Intern";
+  if(/avp|\bvp\b|head|director|principal|practice lead|chief|cxo|partner/.test(t)) return "Leadership";
+  if(/manager|lead|architect|counsel|senior|sr\.?\b|specialist|\bsme\b/.test(t)) return "Senior / Lead";
+  if(/\bl1\b|junior|associate|executive|operator/.test(t)) return "Junior"; return "Mid-level"; }
+const lpIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const lpRec=n=>String(n||"").split("/").map(x=>x.trim()).filter(Boolean).sort().join(" / ");
+const lpMon=ym=>new Date(ym+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"});
+function lpData(nMonths){
+  const C=rcCompute(); if(!C) return null;
+  const now=new Date(), T=rcToday(), y=now.getFullYear(), m=now.getMonth();
+  const a=new Date(y,m-nMonths,1), b=new Date(y,m,0), a3=new Date(y,m-3,1);
+  const A0=lpIso(a), A1=lpIso(b), P0=lpIso(a3);
+  const yms=[]; for(let i=nMonths;i>=1;i--){ const d=new Date(y,m-i,1); yms.push(lpIso(d).slice(0,7)); }
+  const yms3=[]; for(let i=3;i>=1;i--){ const d=new Date(y,m-i,1); yms3.push(lpIso(d).slice(0,7)); }
+  const roleBy=new Map(C.roles.map(r=>[r.key,r]));
+  const cands=C.cands.map(c=>{ const lv=LP_LV[String(c.stage||"").toLowerCase().trim()]; const r=roleBy.get(c.role); return lv==null?null:Object.assign({},c,{lv,src:r?r.joinSrc:"",bill:r?billKind(r.billable):"",acc:c.account||(r&&r.account)||"",rec:lpRec(c.recruiter||(r&&r.recruiter))||"—"}); }).filter(Boolean);
+  const inR=(c,p,q)=>c.date&&c.date>=p&&c.date<=q, win=cands.filter(c=>inR(c,A0,A1)), q3=cands.filter(c=>inR(c,P0,A1));
+  const isB=c=>/bench|internal|redeploy/i.test(c.src||"");
+  const fun=L=>({shared:L.filter(c=>c.lv>=1&&c.stage!=="To be shared").length,short:L.filter(c=>c.lv>=2).length,iv:L.filter(c=>c.lv>=3).length,off:L.filter(c=>c.lv>=4).length,join:L.filter(c=>c.lv===5).length,decl:L.filter(c=>/offer declined|dropped/i.test(c.stage)).length});
+  const F=fun(win), Fm=yms.map(ym=>Object.assign({ym},fun(win.filter(c=>c.date.slice(0,7)===ym))));
+  const open=C.roles.filter(r=>!r.done), pos=L=>L.reduce((t,r)=>t+(r.positions||1),0);
+  const raised=C.roles.filter(r=>r.posted&&r.posted>=A0&&r.posted<=A1), closed=C.roles.filter(r=>r.closed&&r.closed>=A0&&r.closed<=A1);
+  const A={openRoles:open.length,openPos:pos(open),bill:pos(open.filter(r=>billKind(r.billable)==="bill")),non:pos(open.filter(r=>billKind(r.billable)==="non")),raisedRoles:raised.length,raisedPos:pos(raised),closedRoles:closed.length,F,Fm,sel:F.iv?Math.round(F.off/F.iv*100):0,ivPerOff:F.off?Math.round(F.iv/F.off*10)/10:0};
+  A.un=A.openPos-A.bill-A.non;
+  // B productivity
+  const reach=new Map(), resp=new Map(); ((S.ta&&S.ta.acts)||[]).forEach(x=>{ if(x.date&&x.date>=A0&&x.date<=A1){ reach.set(x.recruiter,(reach.get(x.recruiter)||0)+(x.reach||0)); resp.set(x.recruiter,(resp.get(x.recruiter)||0)+(x.resp||0)); } });
+  const names=[...new Set([...win.map(c=>c.rec),...open.map(r=>lpRec(r.recruiter)),...reach.keys()])].filter(n=>n&&n!=="—");
+  const B=names.map(n=>{ const f=fun(win.filter(c=>c.rec===n)), o=open.filter(r=>lpRec(r.recruiter)===n); return Object.assign({rec:n,reach:reach.get(n)||0,resp:resp.get(n)||0,open:o.length,openPos:pos(o)},f); }).sort((x,y)=>y.join-x.join||y.off-x.off||y.iv-x.iv);
+  // C forecast
+  const f3=fun(q3), oj=f3.join+f3.decl?f3.join/(f3.join+f3.decl):0.8, io=f3.iv?f3.off/f3.iv:0.2, run=Math.round(f3.join/3*10)/10;
+  const n1=new Date(y,m,1), n2=new Date(y,m+1,1), ym1=lpIso(n1).slice(0,7), ym2=lpIso(n2).slice(0,7);
+  const offered=cands.filter(c=>c.stage.toLowerCase()==="offered"), cut30=lpIso(new Date(now.getTime()-30*864e5));
+  const dated1=offered.filter(c=>c.date&&c.date.slice(0,7)===ym1), dated2=offered.filter(c=>c.date&&c.date.slice(0,7)===ym2);
+  const stale=offered.filter(c=>c.date&&c.date<cut30), pend=offered.filter(c=>!dated1.includes(c)&&!dated2.includes(c)&&!stale.includes(c)&&!(c.date&&c.date>lpIso(new Date(y,m+2,0))));
+  const ivNow=cands.filter(c=>/interview scheduled|interviewing/i.test(c.stage)&&c.date&&c.date>=lpIso(new Date(now.getTime()-60*864e5)));
+  const ivExp=Math.round(ivNow.length*io*oj), pExp=Math.round(pend.length*oj);
+  const m1=dated1.length+Math.round(pExp*0.55)+Math.round(ivExp*0.45), m2=dated2.length+(pExp-Math.round(pExp*0.55))+(ivExp-Math.round(ivExp*0.45));
+  const Cf={ym1,ym2,dated1:dated1.length,dated2:dated2.length,pend:pend.length,pExp,ivNow:ivNow.length,ivExp,m1,m2,total:m1+m2,low:Math.min(Math.round(run*2),m1+m2),high:Math.max(Math.round(run*2),m1+m2),run,oj:Math.round(oj*100),io:Math.round(io*100),stale:stale.length,
+    confirmed:[...dated1,...dated2].map(c=>({date:c.date,role:c.title,acc:c.acc}))};
+  // D joinings, E dropouts, F freshers, G pyramid
+  const joins=win.filter(c=>c.lv===5).sort((p,q)=>p.date.localeCompare(q.date));
+  const cnt=(L,f)=>{ const mm=new Map(); L.forEach(x=>{ const k=f(x)||"Not filled"; mm.set(k,(mm.get(k)||0)+1); }); return [...mm.entries()].sort((p,q)=>q[1]-p[1]); };
+  const D={list:joins,total:joins.length,company:joins.filter(c=>!isB(c)).length,bench:joins.filter(isB).length,byMonth:yms.map(ym=>[lpMon(ym),joins.filter(c=>c.date.slice(0,7)===ym).length]),byAcc:cnt(joins,c=>c.acc),bySrc:cnt(joins,c=>c.src),bill:joins.filter(c=>c.bill==="bill").length};
+  const drop=win.filter(c=>/offer declined|dropped/i.test(c.stage));
+  const E={list:drop,n:drop.length,off:F.off,rate:F.off?Math.round(drop.length/F.off*100):0,q3n:f3.decl,q3off:f3.off,stale:stale.length};
+  const fr=joins.filter(c=>LP_FR.test(c.title)||/fresher/i.test(c.remarks||""));
+  const gj=q3.filter(c=>c.lv===5);
+  const G={total:gj.length,counts:Object.fromEntries(LP_ORD.map(k=>[k,gj.filter(c=>lpLevel(c.title)===k).length])),byMonth:yms3.map(ym=>({ym,c:Object.fromEntries(LP_ORD.map(k=>[k,gj.filter(c=>c.date.slice(0,7)===ym&&lpLevel(c.title)===k).length]))})),list:gj};
+  // H bench ageing
+  const bench=S.emps.filter(e=>e.status==="Bench"||e.status==="Shadow");
+  const BK=[["0–30 days",0,30],["31–60 days",31,60],["61–90 days",61,90],["90+ days",91,1e9]];
+  const bucket=L=>BK.map(([l,p,q])=>[l,L.filter(e=>e._benchDays!=null&&e._benchDays>=p&&e._benchDays<=q).length]).concat([["No bench date",L.filter(e=>e._benchDays==null).length]]);
+  const cos=[...new Set(bench.map(e=>partnerOf(e)||"AIONOS"))].sort((p,q)=>(p!=="AIONOS")-(q!=="AIONOS")||p.localeCompare(q));
+  const ages=bench.map(e=>e._benchDays).filter(v=>v!=null);
+  const H={total:bench.length,aio:bench.filter(e=>!partnerOf(e)).length,buckets:bucket(bench),byCo:cos.map(co=>({co,b:bucket(bench.filter(e=>(partnerOf(e)||"AIONOS")===co)),n:bench.filter(e=>(partnerOf(e)||"AIONOS")===co).length})),avg:ages.length?Math.round(ages.reduce((p,q)=>p+q,0)/ages.length):null,
+    long:bench.filter(e=>e._benchDays!=null&&e._benchDays>60).sort((p,q)=>q._benchDays-p._benchDays)};
+  return {asOf:T,A0,A1,P0,yms,yms3,A,B,C:Cf,D,E,Fr:{list:fr,n:fr.length,total:joins.length},G,H,flags:{stale:stale.length,noSrc:joins.filter(c=>!c.src).length,un:A.un}};
+}
+function lpHTML(P){
+  const e=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const NAVY="#1C2453",BLUE="#3B5BDB",SKY="#A5B4FC",GREY="#5B6386",LINE="#E1E5EF",SOFT="#F4F6FB",GREEN="#2E8B57",AMB="#D68910",RED="#C0392B";
+  const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"—";
+  const per=`${lpMon(P.A0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`, per3=`${lpMon(P.P0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`;
+  const hbar=(items,w,labw,bh,col)=>{ const mx=Math.max(1,...items.map(x=>x[1])); return `<svg width="${w}" height="${items.length*(bh+8)}">`+items.map(([l,v],i)=>{ const yy=i*(bh+8), bw=(w-labw-50)*v/mx; return `<text x="${labw-8}" y="${yy+bh*.7}" text-anchor="end" font-size="13" fill="${NAVY}">${e(l)}</text><rect x="${labw}" y="${yy}" width="${Math.max(bw,2)}" height="${bh}" rx="4" fill="${col||BLUE}"/><text x="${labw+bw+6}" y="${yy+bh*.7}" font-size="13" font-weight="700" fill="${NAVY}">${v}</text>`; }).join("")+"</svg>"; };
+  const funnel=st=>{ const mx=Math.max(1,st[0][1]), w=640, bh=44; return `<svg width="${w}" height="${st.length*(bh+10)}">`+st.map(([l,v,s],i)=>{ const bw=Math.max(120,(w-220)*v/mx), x=(w-220-bw)/2, yy=i*(bh+10); return `<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" rx="6" fill="${[NAVY,"#2C3E8F",BLUE,"#6C7FE6",GREEN][i]}"/><text x="${x+bw/2}" y="${yy+28}" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">${v}</text><text x="${w-210}" y="${yy+20}" font-size="14" font-weight="700" fill="${NAVY}">${e(l)}</text><text x="${w-210}" y="${yy+37}" font-size="11.5" fill="${GREY}">${e(s)}</text>`; }).join("")+"</svg>"; };
+  const pyr=lv=>{ const mx=Math.max(1,...lv.map(x=>x[1])), w=560, bh=46, cols=[NAVY,"#2C3E8F",BLUE,"#6C7FE6",SKY]; return `<svg width="${w}" height="${lv.length*(bh+8)}">`+lv.map(([l,v],i)=>{ const bw=v?Math.max(60,(w-200)*v/mx):60, x=(w-200-bw)/2, yy=i*(bh+8); return `<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" rx="5" fill="${v?cols[i]:"#E6E9F2"}"/><text x="${x+bw/2}" y="${yy+29}" text-anchor="middle" font-size="17" font-weight="700" fill="${v&&i<4?"#fff":NAVY}">${v}</text><text x="${w-190}" y="${yy+29}" font-size="14" fill="${NAVY}">${e(l)}</text>`; }).join("")+"</svg>"; };
+  const tbl=(h,rows,nf,small)=>`<table class="${small?"tight":""}"><tr>${h.map((x,i)=>`<th style="text-align:${i>=nf?"right":"left"}">${e(x)}</th>`).join("")}</tr>${rows.map(r=>"<tr>"+r.map((c,i)=>`<td style="text-align:${i>=nf?"right":"left"}">${c}</td>`).join("")+"</tr>").join("")}</table>`;
+  const kpi=(v,l,s)=>`<div class="kpi"><b>${v}</b><span>${e(l)}</span>${s?`<i>${e(s)}</i>`:""}</div>`;
+  const foot=`AIONOS · TA & RMG leadership pack · ${per} · AIONOS TA tracker and RMG · as of ${fd(P.asOf)} ${P.asOf.slice(0,4)}`;
+  const sl=(L,t,lead,body)=>`<section class="s">${L?`<div class="tag">${L}</div>`:""}<h1>${e(t)}</h1><p class="lead">${lead}</p><div>${body}</div><div class="foot">${e(foot)}</div></section>`;
+  const A=P.A,F=A.F,B=P.B,Cf=P.C,D=P.D,E=P.E,Fr=P.Fr,G=P.G,H=P.H, S2=[];
+  S2.push(`<section class="s title"><div style="margin-top:.5in"><div class="eyebrow">Leadership update</div><h1 class="big">Talent Acquisition, Hiring &amp; Bench<br>${e(per)}</h1><p class="sub">As of ${fd(P.asOf)} ${P.asOf.slice(0,4)} · AIONOS TA tracker and RMG</p></div>
+   <div class="kpis" style="margin-top:.5in">${kpi(A.openPos,"Open positions",A.openRoles+" roles")}${kpi(F.iv,"Interviews",per)}${kpi(A.sel+"%","Selection ratio","offers ÷ interviews")}${kpi(D.total,"Joinings",per)}${kpi(E.n,"Offer dropouts",E.rate+"% of offers")}${kpi(Fr.n,"Freshers / interns hired",per)}${kpi(`${Cf.low}–${Cf.high}`,"Joinings forecast",`${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`)}${kpi(H.aio,"AIONOS on bench",H.total+" incl. partners")}</div></section>`);
+  S2.push(sl("A","Open indents, interviews, selection ratio and closures",`<b>${A.openRoles} roles (${A.openPos} positions) are open today.</b> In ${e(per)} we interviewed <b>${F.iv}</b>, made <b>${F.off}</b> offers (selection ratio <b>${A.sel}%</b>, about ${A.ivPerOff} interviews per offer) and closed <b>${F.join}</b> joinings.`,
+    `<div class="two"><div>${funnel([["Profiles shared",F.shared,"CVs sent to hiring managers"],["Shortlisted",F.short,"by hiring managers"],["Interviewed",F.iv,"reached interview"],["Offered",F.off,"selection ratio "+A.sel+"%"],["Joined",F.join,"closures"]])}</div>
+    <div><div class="kpis sm">${kpi(A.openPos,"Open positions",A.openRoles+" roles")}${kpi(A.raisedPos,"New indents raised",A.raisedRoles+" roles")}${kpi(A.closedRoles,"Indents closed",per)}</div><p class="note">Open positions: <b>${A.bill}</b> billable · <b>${A.non}</b> non-billable · <b>${A.un}</b> not marked</p>
+    ${tbl(["",...A.Fm.map(x=>lpMon(x.ym)),"Total"],[["Profiles shared","shared"],["Interviews","iv"],["Offers","off"],["Joinings","join"],["Offer dropouts","decl"]].map(([l,k])=>[l,...A.Fm.map(x=>x[k]),F[k]]),1)}</div></div>`));
+  const top=B.slice().sort((p,q)=>q.join-p.join)[0], topR=B.slice().sort((p,q)=>q.reach-p.reach)[0];
+  S2.push(sl("B","Productivity by recruiter",`${top?`<b>${e(top.rec)} leads on joinings (${top.join}).</b> `:""}${topR?`${e(topR.rec)} has the most reach-outs (${topR.reach}).`:""}`,
+    `<div class="two w"><div>${tbl(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${e(b.rec)}</b>`,b.reach,b.shared,b.iv,b.off,b.join,(b.iv?Math.round(b.off/b.iv*100):0)+"%",`${b.open} / ${b.openPos}`]),1)}<p class="note">Reach-outs from the Sourcing Activity tab; the rest from the Candidate Pipeline (Recruiter column, or the role's recruiter when blank).</p></div>
+    <div><h3>Joinings per recruiter</h3>${hbar(B.map(b=>[b.rec,b.join]),420,110,26)}</div></div>`));
+  S2.push(sl("C",`Forecast: ${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`,`<b>We expect about ${Cf.low}–${Cf.high} joinings</b> in the next two months, against ${A.openPos} open positions.`,
+    `<div class="two"><div>${tbl(["",lpMon(Cf.ym1),lpMon(Cf.ym2),"Total"],[["Offers with a joining date",Cf.dated1,Cf.dated2,Cf.dated1+Cf.dated2],[`Offers pending, no date (${Cf.pend})`,"~"+Math.round(Cf.pExp*.55),"~"+(Cf.pExp-Math.round(Cf.pExp*.55)),"~"+Cf.pExp],[`From current interviews (${Cf.ivNow})`,"~"+Math.round(Cf.ivExp*.45),"~"+(Cf.ivExp-Math.round(Cf.ivExp*.45)),"~"+Cf.ivExp],["<b>Expected joinings</b>",`<b>~${Cf.m1}</b>`,`<b>~${Cf.m2}</b>`,`<b>~${Cf.total}</b>`]],1)}
+    <p class="note">Range: ${Math.round(Cf.run*2)} (last 3 months' run-rate of ${Cf.run} a month) to ${Cf.total} (pipeline converting as in the last 3 months: ${Cf.io}% interview → offer, ${Cf.oj}% offer → join).</p>
+    ${Cf.confirmed.length?`<p class="note"><b>With joining dates:</b> ${Cf.confirmed.map(x=>`${e(x.role)}${x.acc?", "+e(x.acc):""} (${fd(x.date)})`).join("; ")}.</p>`:""}</div>
+    <div><div class="kpis sm">${kpi(A.openPos,"Open positions")}${kpi("~"+Cf.total,"Expected joinings")}${kpi("~"+Math.max(0,A.openPos-Cf.total),"Still open after","positions")}</div></div></div>`));
+  S2.push(sl("D","Joinings",`<b>${D.total} people joined</b> (${D.byMonth.map(([l,v])=>`${v} in ${l}`).join(", ")}): ${D.company} new hires and ${D.bench} placed from bench; ${D.bill} billable.`,
+    `<div class="two w"><div>${tbl(["Date","Role","Account","Recruiter","Source","Billable?"],D.list.map(c=>[fd(c.date),e(c.title),e(c.acc),e(c.rec),e(c.src||"Not filled"),c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked"]),99,true)}</div>
+    <div><h3>By account</h3>${hbar(D.byAcc.slice(0,8),380,100,20)}<h3>By source</h3>${hbar(D.bySrc,380,130,20,"#6C7FE6")}</div></div>`));
+  S2.push(sl("E","Dropouts from offers",`<b>${E.n} of ${E.off} offers dropped (${E.rate}%)</b>; last 3 months: ${E.q3n} of ${E.q3off}.`,
+    (E.list.length?tbl(["Date","Type","Role","Account","Recruiter","Remarks"],E.list.map(c=>[fd(c.date),e(c.stage),e(c.title),e(c.acc),e(c.rec),e(c.remarks||"—")])):`<p class="lead">No offer dropouts in this period.</p>`)+
+    (E.stale?`<div class="flag"><b>To watch:</b> ${E.stale} candidates are still marked <i>Offered</i> more than 30 days after their date. They have likely joined or dropped: recruiters to update, so joinings may be higher than shown.</div>`:"")));
+  S2.push(sl("F","Freshers hired",`<b>${Fr.n} of ${Fr.total} joinings were freshers / interns.</b>`,
+    `<div class="two"><div>${Fr.list.length?tbl(["Date","Role","Account","Recruiter"],Fr.list.map(c=>[fd(c.date),e(c.title),e(c.acc),e(c.rec)])):"<p class='lead'>No freshers in this period.</p>"}<p class="note">Freshers identified from the role title (intern, trainee, fresher, graduate).</p></div>
+    <div><div class="kpis sm">${kpi(Fr.n,"Freshers / interns")}${kpi((Fr.total?Math.round(Fr.n/Fr.total*100):0)+"%","of all joinings")}</div></div></div>`));
+  S2.push(sl("G",`Hiring pyramid: ${per3}`,`<b>${G.total} hires in three months</b>: ${LP_ORD.filter(k=>G.counts[k]).map(k=>`${G.counts[k]} ${k.toLowerCase()}`).join(", ")}.`,
+    `<div class="two"><div>${pyr(LP_ORD.map(k=>[k,G.counts[k]]))}</div><div>${tbl(["Level",...G.byMonth.map(x=>lpMon(x.ym).slice(0,3)),"Total"],LP_ORD.map(k=>[k,...G.byMonth.map(x=>x.c[k]),`<b>${G.counts[k]}</b>`]),1)}<p class="note">Level from the role title: Leadership = AVP / Head / Principal; Senior = Manager / Lead / Architect / SME / L3; Junior = L1 / Associate / Operator.</p></div></div>`));
+  S2.push(sl("H","Bench ageing",`<b>${H.total} people on bench</b> (${H.aio} AIONOS, ${H.total-H.aio} partner companies)${H.avg!=null?`, on bench ${H.avg} days on average`:""}. <b>${H.long.length}</b> have been on bench more than 60 days.`,
+    `<div class="two"><div>${tbl(["Company","0–30","31–60","61–90","90+","No date","Total"],H.byCo.map(x=>[`<b>${e(x.co)}</b>`,...x.b.map(v=>v[1]),`<b>${x.n}</b>`]).concat([["<b>Total</b>",...H.buckets.map(v=>`<b>${v[1]}</b>`),`<b>${H.total}</b>`]]),1)}<p class="note">Days on bench from "On bench since" in RMG. "No date" = bench date missing.</p></div>
+    <div><h3>All bench by age</h3>${hbar(H.buckets,400,120,24,"#6C7FE6")}</div></div>`));
+  const css=`@page{size:13.333in 7.5in;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:'Segoe UI',Arial,sans-serif;color:${NAVY};background:#E9ECF3}
+  .s{width:13.333in;height:7.5in;padding:.45in .6in .5in;position:relative;page-break-after:always;overflow:hidden;background:#fff;margin:0 auto 18px}@media print{body{background:#fff}.s{margin:0}.bar{display:none!important}}
+  .tag{position:absolute;top:.42in;right:.6in;width:46px;height:46px;border-radius:10px;background:${NAVY};color:#fff;font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  h1{font-size:30px;margin:0 0 6px}.lead{font-size:16px;color:#2E3560;margin:0 0 18px;max-width:11in;line-height:1.4}h3{font-size:14px;margin:6px 0 8px;color:${GREY};text-transform:uppercase;letter-spacing:.04em}
+  .foot{position:absolute;bottom:.22in;left:.6in;right:.6in;font-size:10px;color:${GREY};border-top:1px solid ${LINE};padding-top:6px}.two{display:grid;grid-template-columns:1.15fr 1fr;gap:32px;align-items:start}.two.w{grid-template-columns:1.6fr 1fr}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}table.tight{font-size:11px}th{background:${NAVY};color:#fff;padding:7px 9px;font-weight:600}td{padding:6px 9px;border-bottom:1px solid ${LINE}}table.tight td{padding:2.5px 7px}table.tight th{padding:4px 7px}tr:nth-child(even) td{background:${SOFT}}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.kpis.sm{grid-template-columns:repeat(3,1fr);margin-bottom:14px}.kpi{background:${SOFT};border:1px solid ${LINE};border-radius:12px;padding:14px 16px}.kpi b{display:block;font-size:30px}.kpi span{font-size:13px;font-weight:600}.kpi i{display:block;font-size:11.5px;color:${GREY};font-style:normal;margin-top:2px}
+  .note{font-size:12px;color:${GREY};line-height:1.45;margin:10px 0}.flag{margin-top:18px;background:#FFF6E0;border-left:4px solid ${AMB};padding:12px 14px;font-size:13.5px;border-radius:6px}
+  .title{background:linear-gradient(135deg,#0B1030,${NAVY} 60%,#2C3E8F);color:#fff}.eyebrow{font-size:14px;letter-spacing:.2em;text-transform:uppercase;color:${SKY}}.big{font-size:46px;line-height:1.15;margin:10px 0 12px;color:#fff}.sub{color:#C9D0F5;font-size:16px}.title .kpi{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}.title .kpi i{color:#C9D0F5}
+  .bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;justify-content:center;padding:10px;background:${NAVY}}.bar button{font:600 14px 'Segoe UI',Arial;padding:8px 16px;border-radius:8px;border:0;cursor:pointer}`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Leadership pack ${e(per)}</title><style>${css}</style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">Close</button></div>${S2.join("")}</body></html>`;
+}
+/* Leadership pack as one email-style report (same look as the recruiter / billable report emails): every point A–H, one after another */
+function lpMailHTML(P){
+  const INK="#1C2453", MUTED="#6A7090", LINE="#E3E7F0", SOFT="#F5F7FB", BLUE="#3B5BDB", GREEN="#0E8A68", AMB="#B7791F", F="font-family:Segoe UI,Arial,sans-serif;";
+  const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"–";
+  const per=`${lpMon(P.A0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`, per3=`${lpMon(P.P0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`;
+  const th=(t,r)=>`<th style="${F}padding:8px 10px;border:1px solid ${LINE};background:${SOFT};font-size:12px;color:${MUTED};text-align:${r?"right":"left"}">${esc(t)}</th>`;
+  const td=(v,r,b)=>`<td style="${F}padding:8px 10px;border:1px solid ${LINE};font-size:13px;color:${INK};text-align:${r?"right":"left"};vertical-align:top;${b?"font-weight:800":""}">${v}</td>`;
+  const table=(head,rows,nf=1)=>`<table style="width:100%;border-collapse:collapse;margin:4px 0 14px"><tr>${head.map((h,i)=>th(h,i>=nf)).join("")}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>td(c,i>=nf,false)).join("")}</tr>`).join("")}</table>`;
+  const bars=(items,col)=>{ const mx=Math.max(1,...items.map(x=>x[1])); return `<table style="width:100%;border-collapse:collapse;margin:4px 0 14px">${items.map(([l,v])=>`<tr><td style="${F}font-size:12.5px;color:${INK};padding:3px 8px 3px 0;width:150px;white-space:nowrap">${esc(l)}</td><td style="padding:3px 0"><table style="border-collapse:collapse;width:${Math.max(2,Math.round(v/mx*100))}%"><tr><td style="background:${col||BLUE};height:16px;font-size:1px;line-height:1px">&nbsp;</td></tr></table></td><td style="${F}font-size:12.5px;font-weight:800;color:${INK};padding:3px 0 3px 8px;width:40px">${v}</td></tr>`).join("")}</table>`; };
+  const kpis=list=>`<table role="presentation" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:4px 0 16px"><tr>${list.map(([v,l,s])=>`<td style="${F}text-align:center;padding:12px 6px;border:1px solid ${LINE};background:${SOFT}"><div style="font-size:24px;font-weight:800;color:${INK}">${v}</div><div style="font-size:12px;font-weight:700;color:${INK};margin-top:2px">${esc(l)}</div>${s?`<div style="font-size:11px;color:${MUTED}">${esc(s)}</div>`:""}</td>`).join("")}</tr></table>`;
+  const sec=(L,t,lead,body)=>`<div style="margin:22px 0 0"><div style="${F}font-size:17px;font-weight:800;color:${INK};border-bottom:2px solid ${INK};padding-bottom:5px;margin-bottom:8px"><span style="display:inline-block;background:${INK};color:#fff;border-radius:6px;padding:1px 8px;margin-right:8px">${L}</span>${esc(t)}</div><div style="${F}font-size:14px;color:${INK};margin:0 0 8px;line-height:1.45">${lead}</div>${body}</div>`;
+  const note=t=>`<div style="${F}font-size:11.5px;color:${MUTED};margin:-6px 0 10px">${t}</div>`;
+  const A=P.A,F2=A.F,B=P.B,Cf=P.C,D=P.D,E=P.E,Fr=P.Fr,G=P.G,H=P.H, bk=c=>c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked";
+  let h=`<div style="${F}color:${INK};max-width:860px;margin:0 auto">`;
+  h+=`<div style="background:${INK};color:#FFFFFF;border-radius:12px 12px 0 0;padding:20px 24px"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.8">AIONOS RMG · Leadership report</div><div style="font-size:22px;font-weight:800;margin-top:4px">Hiring, recruiters and bench: ${esc(per)}</div><div style="font-size:13px;opacity:.85;margin-top:4px">As of ${fd(P.asOf)} ${P.asOf.slice(0,4)} · AIONOS TA tracker and RMG</div></div>`;
+  h+=`<div style="border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:18px 24px 22px">`;
+  h+=kpis([[A.openPos,"Open positions",A.openRoles+" roles"],[F2.iv,"Interviews",""],[A.sel+"%","Selection ratio","offers ÷ interviews"],[D.total,"Joinings",""],[E.n,"Offer dropouts",E.rate+"% of offers"],[`${Cf.low}–${Cf.high}`,"Forecast",`${lpMon(Cf.ym1).slice(0,3)}–${lpMon(Cf.ym2).slice(0,3)}`],[H.aio,"AIONOS bench",H.total+" with partners"]]);
+  h+=sec("A","Open indents, interviews, selection ratio and closures",`<b>${A.openRoles} roles (${A.openPos} positions) open today</b>: ${A.bill} billable, ${A.non} non-billable, ${A.un} not marked. ${A.raisedRoles} new indents (${A.raisedPos} positions) were raised and ${A.closedRoles} closed in ${esc(per)}. Selection ratio <b>${A.sel}%</b> (about ${A.ivPerOff} interviews per offer).`,
+    table(["",...A.Fm.map(x=>lpMon(x.ym)),"Total"],[["Profiles shared","shared"],["Shortlisted","short"],["Interviews","iv"],["Offers","off"],["Joinings (closures)","join"],["Offer dropouts","decl"]].map(([l,k])=>[l,...A.Fm.map(x=>fmt(x[k])),`<b>${fmt(F2[k])}</b>`])));
+  h+=sec("B","Productivity by recruiter",`Reach-outs from the Sourcing Activity tab; the rest from the Candidate Pipeline.`,
+    table(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${esc(b.rec)}</b>`,fmt(b.reach),fmt(b.shared),fmt(b.iv),fmt(b.off),`<b>${fmt(b.join)}</b>`,(b.iv?Math.round(b.off/b.iv*100):0)+"%",`${b.open} / ${b.openPos}`])));
+  h+=sec("C",`Forecast: ${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`,`<b>About ${Cf.low}–${Cf.high} joinings expected</b> against ${A.openPos} open positions.`,
+    table(["",lpMon(Cf.ym1),lpMon(Cf.ym2),"Total"],[["Offers with a joining date",Cf.dated1,Cf.dated2,Cf.dated1+Cf.dated2],[`Offers pending, no date (${Cf.pend})`,"~"+Math.round(Cf.pExp*.55),"~"+(Cf.pExp-Math.round(Cf.pExp*.55)),"~"+Cf.pExp],[`From current interviews (${Cf.ivNow})`,"~"+Math.round(Cf.ivExp*.45),"~"+(Cf.ivExp-Math.round(Cf.ivExp*.45)),"~"+Cf.ivExp],["<b>Expected joinings</b>",`<b>~${Cf.m1}</b>`,`<b>~${Cf.m2}</b>`,`<b>~${Cf.total}</b>`]])+
+    note(`Low end: last 3 months' run-rate (${Cf.run} a month). High end: pipeline converting as in the last 3 months (${Cf.io}% interview → offer, ${Cf.oj}% offer → join).${Cf.confirmed.length?` With joining dates: ${Cf.confirmed.map(x=>`${esc(x.role)}${x.acc?", "+esc(x.acc):""} (${fd(x.date)})`).join("; ")}.`:""}`));
+  h+=sec("D","Joinings",`<b>${D.total} joined</b> (${D.byMonth.map(([l,v])=>`${v} in ${l}`).join(", ")}): ${D.company} new hires and ${D.bench} placed from bench; ${D.bill} billable.`,
+    (D.list.length?table(["Date","Candidate","Role","Account","Recruiter","Source","Billable?"],D.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec),esc(c.src||"Not filled"),bk(c)]),99):"")+
+    `<table style="width:100%;border-collapse:collapse"><tr><td style="width:50%;vertical-align:top;padding-right:12px"><div style="${F}font-size:12px;font-weight:700;color:${MUTED}">BY ACCOUNT</div>${bars(D.byAcc.slice(0,8))}</td><td style="vertical-align:top;padding-left:12px"><div style="${F}font-size:12px;font-weight:700;color:${MUTED}">BY SOURCE</div>${bars(D.bySrc,"#6C7FE6")}</td></tr></table>`);
+  h+=sec("E","Dropouts from offers",`<b>${E.n} of ${E.off} offers dropped (${E.rate}%)</b>; last 3 months: ${E.q3n} of ${E.q3off}.`,
+    (E.list.length?table(["Date","Candidate","Type","Role","Account","Recruiter","Remarks"],E.list.map(c=>[fd(c.date),esc(c.name),esc(c.stage),esc(c.title),esc(c.acc),esc(c.rec),esc(c.remarks||"–")]),99):"")+
+    (E.stale?`<div style="${F}background:#FFF6E0;border-left:4px solid ${AMB};padding:10px 12px;font-size:13px;margin:6px 0 12px">${E.stale} candidates are still marked <i>Offered</i> more than 30 days after their date: recruiters to update them to Joined or Dropped, so joinings may be higher than shown.</div>`:""));
+  h+=sec("F","Freshers hired",`<b>${Fr.n} of ${Fr.total} joinings were freshers / interns.</b>`,
+    Fr.list.length?table(["Date","Candidate","Role","Account","Recruiter"],Fr.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec)]),99):"");
+  h+=sec("G",`Hiring pyramid: ${per3}`,`<b>${G.total} hires in three months.</b> Level from the role title (Leadership = AVP / Head / Principal; Senior = Manager / Lead / Architect; Junior = L1 / Associate).`,
+    table(["Level",...G.byMonth.map(x=>lpMon(x.ym)),"Total"],LP_ORD.map(k=>[k,...G.byMonth.map(x=>x.c[k]),`<b>${G.counts[k]}</b>`]).concat([["<b>Total</b>",...G.byMonth.map(x=>`<b>${Object.values(x.c).reduce((p,q)=>p+q,0)}</b>`),`<b>${G.total}</b>`]])));
+  h+=sec("H","Bench ageing",`<b>${H.total} on bench</b> (${H.aio} AIONOS, ${H.total-H.aio} partner companies)${H.avg!=null?`, ${H.avg} days on average`:""}; <b>${H.long.length}</b> on bench more than 60 days.`,
+    table(["Company","0–30 days","31–60","61–90","90+","No bench date","Total"],H.byCo.map(x=>[`<b>${esc(x.co)}</b>`,...x.b.map(v=>v[1]),`<b>${x.n}</b>`]).concat([["<b>Total</b>",...H.buckets.map(v=>`<b>${v[1]}</b>`),`<b>${H.total}</b>`]]))+
+    (H.long.length?`<div style="${F}font-size:12px;font-weight:700;color:${MUTED};margin-top:4px">ON BENCH MORE THAN 60 DAYS</div>`+table(["Name","Company","Skills","Days on bench"],H.long.slice(0,25).map(e=>[esc(e.name),esc(partnerOf(e)||"AIONOS"),esc((e._skills||[]).slice(0,4).join(", ")),e._benchDays]),3)+(H.long.length>25?note(`…and ${H.long.length-25} more (see the Excel).`):""):""));
+  h+=`<div style="${F}font-size:11.5px;color:${MUTED};margin-top:18px;border-top:1px solid ${LINE};padding-top:10px">Sources: AIONOS TA Team Hiring Tracker (Master, Candidate Pipeline and Sourcing Activity tabs) and RMG bench data. IndiGo TA hiring is not included.</div></div></div>`;
+  return h;
+}
+function lpOpen(){
+  if(!S.ta||!S.ta.roles){ toast("Load the TA tracker first (Recruiters page)."); return; }
+  const P=lpData(S.lp.months); if(!P){ toast("No TA data yet."); return; }
+  const w=window.open("","_blank"); if(!w){ toast("Allow pop-ups for this site to open the report."); return; }
+  w.document.open(); w.document.write(lpHTML(P)); w.document.close();
+}
+async function lpExcel(){
+  const P=lpData(S.lp.months); if(!P){ toast("No TA data yet."); return; }
+  if(typeof XLSX==="undefined"){ toast("The spreadsheet tool didn't load. Refresh and try again."); return; }
+  const wb=XLSX.utils.book_new(), add=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Note:"Nothing in this period"}]),n);
+  add("A Funnel",[...P.A.Fm.map(x=>({Month:lpMon(x.ym),"Profiles shared":x.shared,Shortlisted:x.short,Interviews:x.iv,Offers:x.off,Joinings:x.join,"Offer dropouts":x.decl})),{Month:"Total","Profiles shared":P.A.F.shared,Shortlisted:P.A.F.short,Interviews:P.A.F.iv,Offers:P.A.F.off,Joinings:P.A.F.join,"Offer dropouts":P.A.F.decl},{Month:`Open today: ${P.A.openRoles} roles, ${P.A.openPos} positions · Selection ratio ${P.A.sel}%`}]);
+  add("B Recruiters",P.B.map(b=>({Recruiter:b.rec,"Reach-outs":b.reach,Responses:b.resp,"Profiles shared":b.shared,Shortlisted:b.short,Interviews:b.iv,Offers:b.off,Joinings:b.join,"Offer dropouts":b.decl,"Open roles":b.open,"Open positions":b.openPos})));
+  add("D Joinings",P.D.list.map(c=>({Date:c.date,Candidate:c.name,Role:c.title,Account:c.acc,Recruiter:c.rec,Source:c.src||"Not filled",Billable:c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked"})));
+  add("E Dropouts",P.E.list.map(c=>({Date:c.date,Candidate:c.name,Type:c.stage,Role:c.title,Account:c.acc,Recruiter:c.rec,Remarks:c.remarks})));
+  add("F Freshers",P.Fr.list.map(c=>({Date:c.date,Candidate:c.name,Role:c.title,Account:c.acc,Recruiter:c.rec})));
+  add("G Hires by level",P.G.list.map(c=>({Date:c.date,Candidate:c.name,Role:c.title,Level:lpLevel(c.title),Account:c.acc,Recruiter:c.rec})));
+  add("H Bench 60+ days",P.H.long.map(e=>({Name:e.name,"Employee ID":e.id,Company:partnerOf(e)||"AIONOS","Days on bench":e._benchDays,Skills:(e._skills||[]).slice(0,6).join(", ")})));
+  const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
+  await S.downloads.save({filename:`Leadership_pack_${P.A0.slice(0,7)}_to_${P.A1.slice(0,7)}.xlsx`,data:new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})});
+}
+function lpPanel(){
+  const sel=el("select",{class:"inp",style:"max-width:180px",onchange:ev=>{ S.lp.months=Number(ev.target.value)||2; S.lp.html=null; renderLeader(); }},...[[1,"Last month"],[2,"Last 2 months"],[3,"Last 3 months"]].map(([v,l])=>el("option",{value:v,selected:S.lp.months===v},l)));
+  const toI=el("input",{class:"inp",type:"email",placeholder:"name@aionos.ai, name2@aionos.ai",style:"flex:1;min-width:240px"});
+  const ready=()=>{ if(!S.ta||!S.ta.roles){ toast("Load the TA tracker first (Recruiters page)."); return null; } const P=lpData(S.lp.months); if(!P) toast("No TA data yet."); return P; };
+  const send=async()=>{ const to=toI.value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+    if(!to.length){ toast("Type at least one email."); return; } const bad=to.find(m=>!m.endsWith("@"+ALLOWED_DOMAIN)); if(bad){ toast("Use @"+ALLOWED_DOMAIN+" emails only: "+bad); return; }
+    const P=ready(); if(!P) return; const subj=`Leadership report: hiring, recruiters and bench (${lpMon(P.A0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))})`;
+    if(!confirm(`Send "${subj}" to ${to.join(", ")}?`)) return;
+    await mailReport(null,{to,cc:[]},subj,()=>lpMailHTML(lpData(S.lp.months)),false,"Leadership report"); };
+  const prev=S.lp.show?el("div",{class:"rc-report",style:"margin-top:14px;background:#EEF1F7;padding:12px;border-radius:10px"}):null;
+  if(prev){ const P=lpData(S.lp.months); prev.innerHTML=P?lpMailHTML(P):"<p>No TA data yet.</p>"; }
+  return el("div",{class:"panel",style:"margin-top:18px"},el("h3",{style:"margin-top:0"},"Leadership report (A–H)"),
+    el("p",{class:"hint"},"One report with every point: A open indents, interviews, selection ratio, closures · B productivity per recruiter · C forecast for the next two months · D joinings · E offer dropouts · F freshers · G hiring pyramid (3 months) · H bench ageing. Built live from the AIONOS TA tracker and RMG."),
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center"},sel,
+      el("button",{class:"btn",onclick:()=>{ S.lp.show=!S.lp.show; renderLeader(); }},S.lp.show?"Hide preview":"Preview report"),
+      el("button",{class:"btn",onclick:()=>{ if(ready()) lpOpen(); }},"▶ Present as slides"),
+      el("button",{class:"btn",onclick:()=>{ if(ready()) lpExcel(); }},"Download Excel")),
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"},toI,el("button",{class:"btn primary",onclick:send},"Send report")),
+    ...(prev?[prev]:[]));
+}
 function renderLeader(){
   const box=$("#ld-body"); if(!box) return;
   if(S.shared){ // opened by share link, no sign-in
@@ -2153,6 +2353,7 @@ function renderLeader(){
         el("button",{class:"btn",onclick:()=>{ S.ldPreview=!S.ldPreview; renderLeader(); if(S.ldPreview) setTimeout(()=>{ const x=$("#rc-report"); if(x) x.scrollIntoView({behavior:"smooth",block:"start"}); },50); }},S.ldPreview?"Hide preview":"Preview email"),
         el("button",{class:"btn primary",onclick:()=>ldSendReport(false,true)},`Send test to me${S.me?` (${S.me})`:""}`)),
       ...(prev?[prev]:[])));
+    parts.push(lpPanel());
     parts.push(rcMailPanel("ld"));
     // billable additions over the last 3 months: preview and a one-off send
     { const BD=blData(), prevB=S.blPreview?el("div",{class:"rc-report",style:"margin-top:14px;background:#EEF1F7;padding:12px;border-radius:10px"}):null; if(prevB) prevB.innerHTML=blHTML(BD);
