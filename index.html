@@ -2165,7 +2165,7 @@ function lpData(nMonths){
   A.un=A.openPos-A.bill-A.non;
   // B productivity
   const reach=new Map(), resp=new Map(); ((S.ta&&S.ta.acts)||[]).forEach(x=>{ if(x.date&&x.date>=A0&&x.date<=A1){ reach.set(x.recruiter,(reach.get(x.recruiter)||0)+(x.reach||0)); resp.set(x.recruiter,(resp.get(x.recruiter)||0)+(x.resp||0)); } });
-  const names=[...new Set([...win.map(c=>c.rec),...open.map(r=>lpRec(r.recruiter)),...reach.keys()])].filter(n=>n&&n!=="—");
+  const names=[...new Set([...win.map(c=>c.rec),...open.map(r=>lpRec(r.recruiter)),...reach.keys()])].filter(n=>n&&n!=="—"&&!/\bkunal\b/i.test(n)); // Kunal manages the team: not listed as a recruiter
   const B=names.map(n=>{ const L=win.filter(c=>c.rec===n), f=fun(L), o=open.filter(r=>lpRec(r.recruiter)===n); return Object.assign({rec:n,reach:reach.get(n)||0,resp:resp.get(n)||0,open:o.length,openPos:pos(o)},f,{join:L.filter(c=>c.lv===5&&!c.ext).length,proc:L.filter(c=>c.lv===5&&c.ext).length}); }).sort((x,y)=>y.join-x.join||y.off-x.off||y.iv-x.iv);
   // C forecast
   const f3=fun(q3), oj=f3.join+f3.decl?f3.join/(f3.join+f3.decl):0.8, io=f3.iv?f3.off/f3.iv:0.2, run=Math.round(f3.join/3*10)/10;
