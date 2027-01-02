@@ -2154,7 +2154,7 @@ function lpData(nMonths){
   const yms=[]; for(let i=nMonths;i>=1;i--){ const d=new Date(y,m-i,1); yms.push(lpIso(d).slice(0,7)); }
   const yms3=[]; for(let i=3;i>=1;i--){ const d=new Date(y,m-i,1); yms3.push(lpIso(d).slice(0,7)); }
   const roleBy=new Map(C.roles.map(r=>[r.key,r]));
-  const cands=C.cands.map(c=>{ const lv=LP_LV[String(c.stage||"").toLowerCase().trim()]; const r=roleBy.get(c.role); return lv==null?null:Object.assign({},c,{lv,src:r?r.joinSrc:"",bill:r?billKind(r.billable):"",acc:c.account||(r&&r.account)||"",rec:lpRec(c.recruiter||(r&&r.recruiter))||"—"}); }).filter(Boolean);
+  const cands=C.cands.map(c=>{ const lv=LP_LV[String(c.stage||"").toLowerCase().trim()]; const r=roleBy.get(c.role); return lv==null?null:Object.assign({},c,{lv,ext:r?!!r.extHire:false,src:r?r.joinSrc:"",bill:r?billKind(r.billable):"",acc:c.account||(r&&r.account)||"",rec:lpRec(c.recruiter||(r&&r.recruiter))||"—"}); }).filter(Boolean);
   const inR=(c,p,q)=>c.date&&c.date>=p&&c.date<=q, win=cands.filter(c=>inR(c,A0,A1)), q3=cands.filter(c=>inR(c,P0,A1));
   const isB=c=>/bench|internal|redeploy/i.test(c.src||"");
   const fun=L=>({shared:L.filter(c=>c.lv>=1&&c.stage!=="To be shared").length,short:L.filter(c=>c.lv>=2).length,iv:L.filter(c=>c.lv>=3).length,off:L.filter(c=>c.lv>=4).length,join:L.filter(c=>c.lv===5).length,decl:L.filter(c=>/offer declined|dropped/i.test(c.stage)).length});
@@ -2166,7 +2166,7 @@ function lpData(nMonths){
   // B productivity
   const reach=new Map(), resp=new Map(); ((S.ta&&S.ta.acts)||[]).forEach(x=>{ if(x.date&&x.date>=A0&&x.date<=A1){ reach.set(x.recruiter,(reach.get(x.recruiter)||0)+(x.reach||0)); resp.set(x.recruiter,(resp.get(x.recruiter)||0)+(x.resp||0)); } });
   const names=[...new Set([...win.map(c=>c.rec),...open.map(r=>lpRec(r.recruiter)),...reach.keys()])].filter(n=>n&&n!=="—");
-  const B=names.map(n=>{ const f=fun(win.filter(c=>c.rec===n)), o=open.filter(r=>lpRec(r.recruiter)===n); return Object.assign({rec:n,reach:reach.get(n)||0,resp:resp.get(n)||0,open:o.length,openPos:pos(o)},f); }).sort((x,y)=>y.join-x.join||y.off-x.off||y.iv-x.iv);
+  const B=names.map(n=>{ const L=win.filter(c=>c.rec===n), f=fun(L), o=open.filter(r=>lpRec(r.recruiter)===n); return Object.assign({rec:n,reach:reach.get(n)||0,resp:resp.get(n)||0,open:o.length,openPos:pos(o)},f,{join:L.filter(c=>c.lv===5&&!c.ext).length,proc:L.filter(c=>c.lv===5&&c.ext).length}); }).sort((x,y)=>y.join-x.join||y.off-x.off||y.iv-x.iv);
   // C forecast
   const f3=fun(q3), oj=f3.join+f3.decl?f3.join/(f3.join+f3.decl):0.8, io=f3.iv?f3.off/f3.iv:0.2, run=Math.round(f3.join/3*10)/10;
   const n1=new Date(y,m,1), n2=new Date(y,m+1,1), ym1=lpIso(n1).slice(0,7), ym2=lpIso(n2).slice(0,7);
@@ -2204,7 +2204,10 @@ function lpHTML(P){
   const per=`${lpMon(P.A0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`, per3=`${lpMon(P.P0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`;
   const hbar=(items,w,labw,bh,col)=>{ const mx=Math.max(1,...items.map(x=>x[1])); return `<svg width="${w}" height="${items.length*(bh+8)}">`+items.map(([l,v],i)=>{ const yy=i*(bh+8), bw=(w-labw-50)*v/mx; return `<text x="${labw-8}" y="${yy+bh*.7}" text-anchor="end" font-size="13" fill="${NAVY}">${e(l)}</text><rect x="${labw}" y="${yy}" width="${Math.max(bw,2)}" height="${bh}" rx="4" fill="${col||BLUE}"/><text x="${labw+bw+6}" y="${yy+bh*.7}" font-size="13" font-weight="700" fill="${NAVY}">${v}</text>`; }).join("")+"</svg>"; };
   const funnel=st=>{ const mx=Math.max(1,st[0][1]), w=640, bh=44; return `<svg width="${w}" height="${st.length*(bh+10)}">`+st.map(([l,v,s],i)=>{ const bw=Math.max(120,(w-220)*v/mx), x=(w-220-bw)/2, yy=i*(bh+10); return `<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" rx="6" fill="${[NAVY,"#2C3E8F",BLUE,"#6C7FE6",GREEN][i]}"/><text x="${x+bw/2}" y="${yy+28}" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">${v}</text><text x="${w-210}" y="${yy+20}" font-size="14" font-weight="700" fill="${NAVY}">${e(l)}</text><text x="${w-210}" y="${yy+37}" font-size="11.5" fill="${GREY}">${e(s)}</text>`; }).join("")+"</svg>"; };
-  const pyr=lv=>{ const mx=Math.max(1,...lv.map(x=>x[1])), w=560, bh=46, cols=[NAVY,"#2C3E8F",BLUE,"#6C7FE6",SKY]; return `<svg width="${w}" height="${lv.length*(bh+8)}">`+lv.map(([l,v],i)=>{ const bw=v?Math.max(60,(w-200)*v/mx):60, x=(w-200-bw)/2, yy=i*(bh+8); return `<rect x="${x}" y="${yy}" width="${bw}" height="${bh}" rx="5" fill="${v?cols[i]:"#E6E9F2"}"/><text x="${x+bw/2}" y="${yy+29}" text-anchor="middle" font-size="17" font-weight="700" fill="${v&&i<4?"#fff":NAVY}">${v}</text><text x="${w-190}" y="${yy+29}" font-size="14" fill="${NAVY}">${e(l)}</text>`; }).join("")+"</svg>"; };
+  const pyr=lv=>{ const W=420, cx=W/2, bh=58, gap=6, tot=lv.reduce((t,x)=>t+x[1],0)||1, cols=["#0B1A5C","#1C2453",BLUE,"#6C7FE6",SKY], N=lv.length;
+    return `<svg width="${W+230}" height="${N*bh}">`+lv.map(([l,v],i)=>{ const y0=i*bh, y1=y0+bh-gap, t=W*i/N/2, bw=W*(i+1)/N/2;
+      return `<polygon points="${cx-t},${y0} ${cx+t},${y0} ${cx+bw},${y1} ${cx-bw},${y1}" fill="${cols[i]}"/><text x="${cx}" y="${y0+(bh-gap)*.66}" text-anchor="middle" font-size="${i?18:15}" font-weight="700" fill="${i<4?"#fff":NAVY}">${v}</text>`+
+        `<text x="${W+16}" y="${y0+(bh-gap)*.48}" font-size="15" font-weight="700" fill="${NAVY}">${e(l)}</text><text x="${W+16}" y="${y0+(bh-gap)*.48+18}" font-size="12.5" fill="${GREY}">${v} hire${v===1?"":"s"} · ${Math.round(v/tot*100)}%</text>`; }).join("")+"</svg>"; };
   const tbl=(h,rows,nf,small)=>`<table class="${small?"tight":""}"><tr>${h.map((x,i)=>`<th style="text-align:${i>=nf?"right":"left"}">${e(x)}</th>`).join("")}</tr>${rows.map(r=>"<tr>"+r.map((c,i)=>`<td style="text-align:${i>=nf?"right":"left"}">${c}</td>`).join("")+"</tr>").join("")}</table>`;
   const kpi=(v,l,s)=>`<div class="kpi"><b>${v}</b><span>${e(l)}</span>${s?`<i>${e(s)}</i>`:""}</div>`;
   const foot=`AIONOS · TA & RMG leadership pack · ${per} · AIONOS TA tracker and RMG · as of ${fd(P.asOf)} ${P.asOf.slice(0,4)}`;
@@ -2217,9 +2220,9 @@ function lpHTML(P){
     <div><div class="kpis sm">${kpi(A.openPos,"Open positions",A.openRoles+" roles")}${kpi(A.raisedPos,"New indents raised",A.raisedRoles+" roles")}${kpi(A.closedRoles,"Indents closed",per)}</div><p class="note">Open positions: <b>${A.bill}</b> billable · <b>${A.non}</b> non-billable · <b>${A.un}</b> not marked</p>
     ${tbl(["",...A.Fm.map(x=>lpMon(x.ym)),"Total"],[["Profiles shared","shared"],["Interviews","iv"],["Offers","off"],["Joinings","join"],["Offer dropouts","decl"]].map(([l,k])=>[l,...A.Fm.map(x=>x[k]),F[k]]),1)}</div></div>`));
   const top=B.slice().sort((p,q)=>q.join-p.join)[0], topR=B.slice().sort((p,q)=>q.reach-p.reach)[0];
-  S2.push(sl("B","Productivity by recruiter",`${top?`<b>${e(top.rec)} leads on joinings (${top.join}).</b> `:""}${topR?`${e(topR.rec)} has the most reach-outs (${topR.reach}).`:""}`,
-    `<div class="two w"><div>${tbl(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${e(b.rec)}</b>`,b.reach,b.shared,b.iv,b.off,b.join,(b.iv?Math.round(b.off/b.iv*100):0)+"%",`${b.open} / ${b.openPos}`]),1)}<p class="note">Reach-outs from the Sourcing Activity tab; the rest from the Candidate Pipeline (Recruiter column, or the role's recruiter when blank).</p></div>
-    <div><h3>Joinings per recruiter</h3>${hbar(B.map(b=>[b.rec,b.join]),420,110,26)}</div></div>`));
+  S2.push(sl("B","Productivity by recruiter",`${top?`<b>${e(top.rec)} leads on self-sourced joinings (${top.join}).</b> `:""}${topR?`${e(topR.rec)} has the most reach-outs (${topR.reach}).`:""}`,
+    `<div class="two w"><div>${tbl(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings (self-sourced)","Processed (bench / referral / vendor)","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${e(b.rec)}</b>`,b.reach,b.shared,b.iv,b.off,`<b>${b.join}</b>`,b.proc,(b.iv?Math.round(b.off/b.iv*100):0)+"%",`${b.open} / ${b.openPos}`]),1)}<p class="note">Joinings count only self-sourced hires (Naukri, LinkedIn, direct; blank Joining Source counts as self-sourced). Bench, referral and vendor joins are shown as processed, not as the recruiter's joinings.</p></div>
+    <div><h3>Self-sourced joinings per recruiter</h3>${hbar(B.map(b=>[b.rec,b.join]),420,110,26)}</div></div>`));
   S2.push(sl("C",`Forecast: ${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`,`<b>We expect about ${Cf.low}–${Cf.high} joinings</b> in the next two months, against ${A.openPos} open positions.`,
     `<div class="two"><div>${tbl(["",lpMon(Cf.ym1),lpMon(Cf.ym2),"Total"],[["Offers with a joining date",Cf.dated1,Cf.dated2,Cf.dated1+Cf.dated2],[`Offers pending, no date (${Cf.pend})`,"~"+Math.round(Cf.pExp*.55),"~"+(Cf.pExp-Math.round(Cf.pExp*.55)),"~"+Cf.pExp],[`From current interviews (${Cf.ivNow})`,"~"+Math.round(Cf.ivExp*.45),"~"+(Cf.ivExp-Math.round(Cf.ivExp*.45)),"~"+Cf.ivExp],["<b>Expected joinings</b>",`<b>~${Cf.m1}</b>`,`<b>~${Cf.m2}</b>`,`<b>~${Cf.total}</b>`]],1)}
     <p class="note">Range: ${Math.round(Cf.run*2)} (last 3 months' run-rate of ${Cf.run} a month) to ${Cf.total} (pipeline converting as in the last 3 months: ${Cf.io}% interview → offer, ${Cf.oj}% offer → join).</p>
@@ -2253,42 +2256,86 @@ function lpHTML(P){
 }
 /* Leadership pack as one email-style report (same look as the recruiter / billable report emails): every point A–H, one after another */
 function lpMailHTML(P){
-  const INK="#1C2453", MUTED="#6A7090", LINE="#E3E7F0", SOFT="#F5F7FB", BLUE="#3B5BDB", GREEN="#0E8A68", AMB="#B7791F", F="font-family:Segoe UI,Arial,sans-serif;";
-  const fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"–";
+  const INK="#1C2453", MUTED="#5B6386", LINE="#E1E5EF", TRACK="#EEF1F7", BLUE="#2B5BF0", RED="#D14343", GREEN="#0E8A68", AMBER="#E0A100", VIO="#8B5CF6";
+  const n=v=>fmt(v||0), pct=(a,b)=>b?Math.round(a/b*100)+"%":"—", fd=s=>s?new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"—";
   const per=`${lpMon(P.A0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`, per3=`${lpMon(P.P0.slice(0,7))} – ${lpMon(P.A1.slice(0,7))}`;
-  const th=(t,r)=>`<th style="${F}padding:8px 10px;border:1px solid ${LINE};background:${SOFT};font-size:12px;color:${MUTED};text-align:${r?"right":"left"}">${esc(t)}</th>`;
-  const td=(v,r,b)=>`<td style="${F}padding:8px 10px;border:1px solid ${LINE};font-size:13px;color:${INK};text-align:${r?"right":"left"};vertical-align:top;${b?"font-weight:800":""}">${v}</td>`;
-  const table=(head,rows,nf=1)=>`<table style="width:100%;border-collapse:collapse;margin:4px 0 14px"><tr>${head.map((h,i)=>th(h,i>=nf)).join("")}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>td(c,i>=nf,false)).join("")}</tr>`).join("")}</table>`;
-  const bars=(items,col)=>{ const mx=Math.max(1,...items.map(x=>x[1])); return `<table style="width:100%;border-collapse:collapse;margin:4px 0 14px">${items.map(([l,v])=>`<tr><td style="${F}font-size:12.5px;color:${INK};padding:3px 8px 3px 0;width:150px;white-space:nowrap">${esc(l)}</td><td style="padding:3px 0"><table style="border-collapse:collapse;width:${Math.max(2,Math.round(v/mx*100))}%"><tr><td style="background:${col||BLUE};height:16px;font-size:1px;line-height:1px">&nbsp;</td></tr></table></td><td style="${F}font-size:12.5px;font-weight:800;color:${INK};padding:3px 0 3px 8px;width:40px">${v}</td></tr>`).join("")}</table>`; };
-  const kpis=list=>`<table role="presentation" style="width:100%;border-collapse:collapse;table-layout:fixed;margin:4px 0 16px"><tr>${list.map(([v,l,s])=>`<td style="${F}text-align:center;padding:12px 6px;border:1px solid ${LINE};background:${SOFT}"><div style="font-size:24px;font-weight:800;color:${INK}">${v}</div><div style="font-size:12px;font-weight:700;color:${INK};margin-top:2px">${esc(l)}</div>${s?`<div style="font-size:11px;color:${MUTED}">${esc(s)}</div>`:""}</td>`).join("")}</tr></table>`;
-  const sec=(L,t,lead,body)=>`<div style="margin:22px 0 0"><div style="${F}font-size:17px;font-weight:800;color:${INK};border-bottom:2px solid ${INK};padding-bottom:5px;margin-bottom:8px"><span style="display:inline-block;background:${INK};color:#fff;border-radius:6px;padding:1px 8px;margin-right:8px">${L}</span>${esc(t)}</div><div style="${F}font-size:14px;color:${INK};margin:0 0 8px;line-height:1.45">${lead}</div>${body}</div>`;
-  const note=t=>`<div style="${F}font-size:11.5px;color:${MUTED};margin:-6px 0 10px">${t}</div>`;
-  const A=P.A,F2=A.F,B=P.B,Cf=P.C,D=P.D,E=P.E,Fr=P.Fr,G=P.G,H=P.H, bk=c=>c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked";
-  let h=`<div style="${F}color:${INK};max-width:860px;margin:0 auto">`;
-  h+=`<div style="background:${INK};color:#FFFFFF;border-radius:12px 12px 0 0;padding:20px 24px"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.8">AIONOS RMG · Leadership report</div><div style="font-size:22px;font-weight:800;margin-top:4px">Hiring, recruiters and bench: ${esc(per)}</div><div style="font-size:13px;opacity:.85;margin-top:4px">As of ${fd(P.asOf)} ${P.asOf.slice(0,4)} · AIONOS TA tracker and RMG</div></div>`;
-  h+=`<div style="border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:18px 24px 22px">`;
-  h+=kpis([[A.openPos,"Open positions",A.openRoles+" roles"],[F2.iv,"Interviews",""],[A.sel+"%","Selection ratio","offers ÷ interviews"],[D.total,"Joinings",""],[E.n,"Offer dropouts",E.rate+"% of offers"],[`${Cf.low}–${Cf.high}`,"Forecast",`${lpMon(Cf.ym1).slice(0,3)}–${lpMon(Cf.ym2).slice(0,3)}`],[H.aio,"AIONOS bench",H.total+" with partners"]]);
-  h+=sec("A","Open indents, interviews, selection ratio and closures",`<b>${A.openRoles} roles (${A.openPos} positions) open today</b>: ${A.bill} billable, ${A.non} non-billable, ${A.un} not marked. ${A.raisedRoles} new indents (${A.raisedPos} positions) were raised and ${A.closedRoles} closed in ${esc(per)}. Selection ratio <b>${A.sel}%</b> (about ${A.ivPerOff} interviews per offer).`,
-    table(["",...A.Fm.map(x=>lpMon(x.ym)),"Total"],[["Profiles shared","shared"],["Shortlisted","short"],["Interviews","iv"],["Offers","off"],["Joinings (closures)","join"],["Offer dropouts","decl"]].map(([l,k])=>[l,...A.Fm.map(x=>fmt(x[k])),`<b>${fmt(F2[k])}</b>`])));
-  h+=sec("B","Productivity by recruiter",`Reach-outs from the Sourcing Activity tab; the rest from the Candidate Pipeline.`,
-    table(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${esc(b.rec)}</b>`,fmt(b.reach),fmt(b.shared),fmt(b.iv),fmt(b.off),`<b>${fmt(b.join)}</b>`,(b.iv?Math.round(b.off/b.iv*100):0)+"%",`${b.open} / ${b.openPos}`])));
-  h+=sec("C",`Forecast: ${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`,`<b>About ${Cf.low}–${Cf.high} joinings expected</b> against ${A.openPos} open positions.`,
-    table(["",lpMon(Cf.ym1),lpMon(Cf.ym2),"Total"],[["Offers with a joining date",Cf.dated1,Cf.dated2,Cf.dated1+Cf.dated2],[`Offers pending, no date (${Cf.pend})`,"~"+Math.round(Cf.pExp*.55),"~"+(Cf.pExp-Math.round(Cf.pExp*.55)),"~"+Cf.pExp],[`From current interviews (${Cf.ivNow})`,"~"+Math.round(Cf.ivExp*.45),"~"+(Cf.ivExp-Math.round(Cf.ivExp*.45)),"~"+Cf.ivExp],["<b>Expected joinings</b>",`<b>~${Cf.m1}</b>`,`<b>~${Cf.m2}</b>`,`<b>~${Cf.total}</b>`]])+
-    note(`Low end: last 3 months' run-rate (${Cf.run} a month). High end: pipeline converting as in the last 3 months (${Cf.io}% interview → offer, ${Cf.oj}% offer → join).${Cf.confirmed.length?` With joining dates: ${Cf.confirmed.map(x=>`${esc(x.role)}${x.acc?", "+esc(x.acc):""} (${fd(x.date)})`).join("; ")}.`:""}`));
-  h+=sec("D","Joinings",`<b>${D.total} joined</b> (${D.byMonth.map(([l,v])=>`${v} in ${l}`).join(", ")}): ${D.company} new hires and ${D.bench} placed from bench; ${D.bill} billable.`,
-    (D.list.length?table(["Date","Candidate","Role","Account","Recruiter","Source","Billable?"],D.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec),esc(c.src||"Not filled"),bk(c)]),99):"")+
-    `<table style="width:100%;border-collapse:collapse"><tr><td style="width:50%;vertical-align:top;padding-right:12px"><div style="${F}font-size:12px;font-weight:700;color:${MUTED}">BY ACCOUNT</div>${bars(D.byAcc.slice(0,8))}</td><td style="vertical-align:top;padding-left:12px"><div style="${F}font-size:12px;font-weight:700;color:${MUTED}">BY SOURCE</div>${bars(D.bySrc,"#6C7FE6")}</td></tr></table>`);
-  h+=sec("E","Dropouts from offers",`<b>${E.n} of ${E.off} offers dropped (${E.rate}%)</b>; last 3 months: ${E.q3n} of ${E.q3off}.`,
-    (E.list.length?table(["Date","Candidate","Type","Role","Account","Recruiter","Remarks"],E.list.map(c=>[fd(c.date),esc(c.name),esc(c.stage),esc(c.title),esc(c.acc),esc(c.rec),esc(c.remarks||"–")]),99):"")+
-    (E.stale?`<div style="${F}background:#FFF6E0;border-left:4px solid ${AMB};padding:10px 12px;font-size:13px;margin:6px 0 12px">${E.stale} candidates are still marked <i>Offered</i> more than 30 days after their date: recruiters to update them to Joined or Dropped, so joinings may be higher than shown.</div>`:""));
-  h+=sec("F","Freshers hired",`<b>${Fr.n} of ${Fr.total} joinings were freshers / interns.</b>`,
-    Fr.list.length?table(["Date","Candidate","Role","Account","Recruiter"],Fr.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec)]),99):"");
-  h+=sec("G",`Hiring pyramid: ${per3}`,`<b>${G.total} hires in three months.</b> Level from the role title (Leadership = AVP / Head / Principal; Senior = Manager / Lead / Architect; Junior = L1 / Associate).`,
-    table(["Level",...G.byMonth.map(x=>lpMon(x.ym)),"Total"],LP_ORD.map(k=>[k,...G.byMonth.map(x=>x.c[k]),`<b>${G.counts[k]}</b>`]).concat([["<b>Total</b>",...G.byMonth.map(x=>`<b>${Object.values(x.c).reduce((p,q)=>p+q,0)}</b>`),`<b>${G.total}</b>`]])));
-  h+=sec("H","Bench ageing",`<b>${H.total} on bench</b> (${H.aio} AIONOS, ${H.total-H.aio} partner companies)${H.avg!=null?`, ${H.avg} days on average`:""}; <b>${H.long.length}</b> on bench more than 60 days.`,
-    table(["Company","0–30 days","31–60","61–90","90+","No bench date","Total"],H.byCo.map(x=>[`<b>${esc(x.co)}</b>`,...x.b.map(v=>v[1]),`<b>${x.n}</b>`]).concat([["<b>Total</b>",...H.buckets.map(v=>`<b>${v[1]}</b>`),`<b>${H.total}</b>`]]))+
-    (H.long.length?`<div style="${F}font-size:12px;font-weight:700;color:${MUTED};margin-top:4px">ON BENCH MORE THAN 60 DAYS</div>`+table(["Name","Company","Skills","Days on bench"],H.long.slice(0,25).map(e=>[esc(e.name),esc(partnerOf(e)||"AIONOS"),esc((e._skills||[]).slice(0,4).join(", ")),e._benchDays]),3)+(H.long.length>25?note(`…and ${H.long.length-25} more (see the Excel).`):""):""));
-  h+=`<div style="${F}font-size:11.5px;color:${MUTED};margin-top:18px;border-top:1px solid ${LINE};padding-top:10px">Sources: AIONOS TA Team Hiring Tracker (Master, Candidate Pipeline and Sourcing Activity tabs) and RMG bench data. IndiGo TA hiring is not included.</div></div></div>`;
+  const th=r=>`style="text-align:${r?"right":"left"};padding:8px 10px;background:#1C2453;color:#fff;font-size:12px;font-weight:600;border:1px solid #1C2453"`;
+  const td=r=>`style="padding:7px 10px;border:1px solid #E1E5EF;font-size:13px;vertical-align:top;color:#1C2453;text-align:${r?"right":"left"}"`;
+  const table=(head,rows,nf=1)=>`<table style="border-collapse:collapse;width:100%;margin-bottom:12px"><tr>${head.map((h,i)=>`<th ${th(i>=nf)}>${esc(h)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>`<td ${td(i>=nf)}>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+  const H=t=>`<div style="font-size:16px;font-weight:700;color:${INK};margin:26px 0 8px">${t}</div>`;
+  const bar=(label,v,max,{color=BLUE,note=""}={})=>{ const w=max&&v?Math.max(2,Math.round(v/max*100)):0;
+    return `<tr><td style="padding:5px 10px 5px 0;font-size:13px;color:${INK};white-space:nowrap;width:34%">${esc(label)}</td><td style="padding:5px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr>${w?`<td style="width:${w}%;height:14px;background:${color};font-size:0;line-height:0">&nbsp;</td>`:""}${w<100?`<td style="height:14px;background:${TRACK};font-size:0;line-height:0">&nbsp;</td>`:""}</tr></table></td><td style="padding:5px 0 5px 10px;font-size:13px;font-weight:700;color:${INK};text-align:right;white-space:nowrap;width:1%">${n(v)}${note?` <span style="font-weight:400;color:${MUTED}">${note}</span>`:""}</td></tr>`; };
+  const bars=rows=>`<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${rows}</table>`;
+  const barsOf=(items,color,notes)=>{ const mx=Math.max(1,...items.map(x=>x[1])); return items.length?bars(items.map(([l,v],i)=>bar(l,v,mx,{color:typeof color==="function"?color(l):color||BLUE,note:notes?notes[i]:""})).join("")):`<p style="font-size:13px;color:${MUTED}">Nothing in this period.</p>`; };
+  const panel=(title,sub,inner)=>`<td style="width:50%;vertical-align:top;padding:16px 18px;border:1px solid ${LINE};background:#FFFFFF"><div style="font-size:15px;font-weight:700;color:${INK}">${title}</div><div style="font-size:12px;color:${MUTED};margin:2px 0 12px">${sub}</div>${inner}</td>`;
+  const row2=(a,b)=>`<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;margin-bottom:12px"><tr>${a}<td style="width:12px;font-size:0">&nbsp;</td>${b}</tr></table>`;
+  const card=(v,l,s="")=>`<td style="padding:12px 16px;border:1px solid ${LINE};background:#F7F8FC;width:25%;vertical-align:top"><div style="font-size:24px;font-weight:700;color:${INK}">${v}</div><div style="font-size:12px;font-weight:600;color:${INK};margin-top:2px">${esc(l)}</div>${s?`<div style="font-size:12px;color:${MUTED};margin-top:2px">${esc(s)}</div>`:""}</td>`;
+  const cards=list=>`<table style="border-collapse:collapse;width:100%;margin-bottom:12px"><tr>${list.map(x=>card(...x)).join("")}</tr></table>`;
+  const callout=(t,c)=>`<div style="font-size:14px;line-height:1.5;background:#F7F8FC;border-left:4px solid ${c||BLUE};padding:10px 14px;margin-bottom:12px">${t}</div>`;
+  const note=t=>`<div style="font-size:12px;color:${MUTED};margin:-4px 0 12px">${t}</div>`;
+  const A=P.A,F=A.F,B=P.B,Cf=P.C,D=P.D,E=P.E,Fr=P.Fr,G=P.G,H2=P.H, bk=c=>c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked";
+  const SC=s=>/bench/i.test(s)?AMBER:/referral/i.test(s)?GREEN:/vendor/i.test(s)?VIO:/not filled/i.test(s)?"#B8BED3":BLUE;
+  const today=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  let h=`<div style="font-family:Segoe UI,Arial,sans-serif;color:${INK};max-width:980px">`;
+  h+=`<div style="font-size:22px;font-weight:700;margin:0 0 2px">Leadership report: hiring, recruiters and bench</div><div style="font-size:13px;color:${MUTED};margin-bottom:14px">${esc(per)} · ${esc(today)} · Source: AIONOS TA Team Hiring Tracker and RMG</div>`;
+  h+=callout(`<b>${n(D.total)} joined and ${n(F.off)} offers made in ${esc(per)}</b> from ${n(F.iv)} interviews (selection ratio ${A.sel}%). ${n(A.openRoles)} roles (${n(A.openPos)} positions) are open today; about <b>${Cf.low}–${Cf.high} joinings</b> are expected in the next two months. ${n(H2.aio)} AIONOS people are on bench (${n(H2.total)} with partners), ${n(H2.long.length)} of them for more than 60 days.`);
+  h+=cards([[n(A.openPos),"Open positions",`${n(A.openRoles)} roles`],[n(F.iv),"Interviews",per],[A.sel+"%","Selection ratio","offers ÷ interviews"],[n(D.total),"Joinings",`${D.company} new hires, ${D.bench} from bench`]]);
+  h+=cards([[n(E.n),"Offer dropouts",`${E.rate}% of offers`],[n(Fr.n),"Freshers / interns hired",per],[`${Cf.low}–${Cf.high}`,"Joinings forecast",`${lpMon(Cf.ym1)} – ${lpMon(Cf.ym2)}`],[n(H2.aio),"AIONOS on bench",`${n(H2.total)} incl. partners`]]);
+  // A
+  h+=H("A. Open indents, interviews, selection ratio and closures");
+  const FUN=[["Profiles shared",F.shared],["Shortlisted",F.short],["Interviewed",F.iv],["Offers made",F.off],["Joined",F.join]];
+  h+=row2(panel("Hiring funnel",`${esc(per)}; % = share of the step before`,barsOf(FUN,BLUE,FUN.map((x,i)=>i&&FUN[i-1][1]?`(${pct(x[1],FUN[i-1][1])})`:""))+bars(bar("Offer dropouts",F.decl,FUN[0][1],{color:RED,note:`(${pct(F.decl,F.off)} of offers)`}))),
+    panel("Open indents today",`${n(A.openRoles)} roles, ${n(A.openPos)} positions · ${n(A.raisedRoles)} raised and ${n(A.closedRoles)} closed in ${esc(per)}`,barsOf([["Billable",A.bill],["Non-billable",A.non],["Not marked",A.un],["New positions raised",A.raisedPos]],l=>l==="Not marked"?"#B8BED3":l.startsWith("New")?VIO:BLUE)));
+  h+=table(["",...A.Fm.map(x=>lpMon(x.ym)),"Total"],[["Profiles shared","shared"],["Shortlisted","short"],["Interviews","iv"],["Offers","off"],["Joinings (closures)","join"],["Offer dropouts","decl"]].map(([l,k])=>[l,...A.Fm.map(x=>n(x[k])),`<b>${n(F[k])}</b>`]));
+  // B
+  h+=H("B. Productivity by recruiter");
+  const Bj=B.slice().sort((p,q)=>q.join-p.join||p.rec.localeCompare(q.rec)), Bi=B.slice().sort((p,q)=>q.iv-p.iv||p.rec.localeCompare(q.rec));
+  h+=row2(panel("Joinings by recruiter","Self-sourced only; bench, referral and vendor joins are processed, not counted",barsOf(Bj.filter(b=>b.join||b.proc).map(b=>[b.rec,b.join]),GREEN,Bj.filter(b=>b.join||b.proc).map(b=>b.proc?`(+${b.proc} processed)`:""))),
+    panel("Interviews by recruiter","Candidates who reached interview, with offers",barsOf(Bi.filter(b=>b.iv).map(b=>[b.rec,b.iv]),BLUE,Bi.filter(b=>b.iv).map(b=>`(${b.off} offers)`))));
+  h+=table(["Recruiter","Reach-outs","Profiles shared","Interviews","Offers","Joinings (self-sourced)","Processed (bench / referral / vendor)","Interview → offer","Open roles / positions"],B.map(b=>[`<b>${esc(b.rec)}</b>`,n(b.reach),n(b.shared),n(b.iv),n(b.off),`<b>${n(b.join)}</b>`,n(b.proc),pct(b.off,b.iv),`${b.open} / ${b.openPos}`]));
+  h+=note("Reach-outs from the Sourcing Activity tab; the rest from the Candidate Pipeline. A blank Joining Source counts as self-sourced.");
+  // C
+  h+=H(`C. Forecast: ${esc(lpMon(Cf.ym1))} – ${esc(lpMon(Cf.ym2))}`);
+  h+=row2(panel("Expected joinings","Per month",barsOf([[lpMon(Cf.ym1),Cf.m1],[lpMon(Cf.ym2),Cf.m2],["Open positions today",A.openPos]],l=>l.startsWith("Open")?"#B8BED3":GREEN)),
+    panel("Where they come from",`Last 3 months: ${Cf.io}% interview → offer, ${Cf.oj}% offer → join`,barsOf([["Offers with a joining date",Cf.dated1+Cf.dated2],[`Pending offers (${Cf.pend})`,Cf.pExp],[`Current interviews (${Cf.ivNow})`,Cf.ivExp]],BLUE)));
+  h+=callout(`<b>About ${Cf.low}–${Cf.high} joinings expected</b> (low end: last 3 months' run-rate of ${Cf.run} a month). About ${n(Math.max(0,A.openPos-Cf.total))} positions would still be open after ${esc(lpMon(Cf.ym2))}.${Cf.confirmed.length?` With joining dates: ${Cf.confirmed.map(x=>`${esc(x.role)}${x.acc?", "+esc(x.acc):""} (${fd(x.date)})`).join("; ")}.`:""}`,GREEN);
+  // D
+  h+=H("D. Joinings");
+  h+=row2(panel("By account",`${n(D.total)} joined in ${esc(per)}`,barsOf(D.byAcc.slice(0,8),BLUE)),panel("By joining source",`${D.company} new hires, ${D.bench} placed from bench · ${D.bill} billable`,barsOf(D.bySrc,SC)));
+  if(D.list.length) h+=table(["Date","Candidate","Role","Account","Recruiter","Source","Billable?"],D.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec),esc(c.src||"Not filled"),bk(c)]),99);
+  // E
+  h+=H("E. Dropouts from offers");
+  h+=callout(`<b>${n(E.n)} of ${n(E.off)} offers dropped (${E.rate}%)</b> in ${esc(per)}; last 3 months: ${n(E.q3n)} of ${n(E.q3off)}.`,E.rate>15?RED:GREEN);
+  if(E.list.length) h+=table(["Date","Candidate","Type","Role","Account","Recruiter","Remarks"],E.list.map(c=>[fd(c.date),esc(c.name),esc(c.stage),esc(c.title),esc(c.acc),esc(c.rec),esc(c.remarks||"—")]),99);
+  if(E.stale) h+=callout(`${n(E.stale)} candidates are still marked <i>Offered</i> more than 30 days after their date: recruiters to update them to Joined or Dropped, so joinings may be higher than shown.`,AMBER);
+  // F
+  h+=H("F. Freshers hired");
+  h+=cards([[n(Fr.n),"Freshers / interns hired",per],[pct(Fr.n,Fr.total),"of all joinings",`${n(Fr.total)} joined in total`],[n(Fr.list.filter(c=>c.bill==="non").length),"Internal (non-billable)",""],[n(Fr.list.filter(c=>c.bill==="bill").length),"Billable",""]]);
+  if(Fr.list.length) h+=table(["Date","Candidate","Role","Account","Recruiter"],Fr.list.map(c=>[fd(c.date),esc(c.name),esc(c.title),esc(c.acc),esc(c.rec)]),99);
+  h+=note("Freshers identified from the role title (intern, trainee, fresher, graduate).");
+  // G
+  h+=H(`G. Hiring pyramid: ${esc(per3)}`);
+  const PC=["#0B1A5C",INK,BLUE,"#6C8EF5","#A9BDFB"], gMax=Math.max(1,...LP_ORD.map(k=>G.counts[k]));
+  // a real pyramid: leadership on top, freshers at the bottom, each level centred and sized by hires (tables only, so it draws in Outlook too)
+  const pyr=`<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${LP_ORD.map((k,i)=>{ const v=G.counts[k], w=[24,42,60,80,100][i];
+    return `<tr><td style="padding:4px 12px 4px 0;font-size:13px;font-weight:600;color:${INK};white-space:nowrap;width:22%;text-align:right">${esc(k)}</td>
+      <td style="padding:4px 0"><table role="presentation" align="center" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:${w}%;margin:0 auto"><tr><td style="height:34px;background:${PC[i]};text-align:center;font-size:15px;font-weight:700;color:${i<4?"#FFFFFF":INK}">${n(v)} <span style="font-weight:400;font-size:12px">· ${pct(v,G.total)}</span></td></tr></table></td>
+      <td style="width:22%">&nbsp;</td></tr>`; }).join("")}</table>`;
+  const top=LP_ORD.slice().sort((p,q)=>G.counts[q]-G.counts[p])[0];
+  h+=callout(`<b>${n(G.total)} hires in ${esc(per3)}.</b> Most hiring is ${esc(top.toLowerCase())} (${n(G.counts[top])}, ${pct(G.counts[top],G.total)}); ${G.counts["Leadership"]?`${n(G.counts["Leadership"])} leadership hire${G.counts["Leadership"]===1?"":"s"}`:"no leadership hires closed in these months"}; senior / lead ${n(G.counts["Senior / Lead"])}, juniors and freshers ${n(G.counts["Junior"]+G.counts["Fresher / Intern"])}.`);
+  h+=`<div style="padding:18px 18px 10px;border:1px solid ${LINE};background:#FFFFFF;margin-bottom:12px"><div style="font-size:15px;font-weight:700;color:${INK}">Hiring pyramid</div><div style="font-size:12px;color:${MUTED};margin:2px 0 12px">Joinings by level, ${esc(per3)} · % of all hires</div>${pyr}</div>`;
+  h+=table(["Level",...G.byMonth.map(x=>lpMon(x.ym)),"Total","Share"],LP_ORD.map(k=>[k,...G.byMonth.map(x=>n(x.c[k])),`<b>${n(G.counts[k])}</b>`,pct(G.counts[k],G.total)]).concat([["<b>Total</b>",...G.byMonth.map(x=>`<b>${n(Object.values(x.c).reduce((p,q)=>p+q,0))}</b>`),`<b>${n(G.total)}</b>`,"100%"]]));
+  h+=note("Level from the role title: Leadership = AVP / VP / Head / Director / Principal; Senior / Lead = Manager / Lead / Architect / SME / L3; Junior = L1 / Associate / Operator; Fresher = Intern / Trainee / Graduate; the rest Mid-level.");
+  // H
+  h+=H("H. Bench ageing");
+  const AC=["#0E8A68",BLUE,AMBER,RED,"#B8BED3"];
+  h+=row2(panel("All bench by days on bench",`${n(H2.total)} on bench${H2.avg!=null?` · ${H2.avg} days on average`:""}`,barsOf(H2.buckets,l=>AC[H2.buckets.findIndex(b=>b[0]===l)])),
+    panel("By company",`${n(H2.aio)} AIONOS, ${n(H2.total-H2.aio)} partner companies`,barsOf(H2.byCo.map(x=>[x.co,x.n]),l=>l==="AIONOS"?INK:"#6C8EF5")));
+  h+=table(["Company","0–30 days","31–60","61–90","90+","No bench date","Total"],H2.byCo.map(x=>[`<b>${esc(x.co)}</b>`,...x.b.map(v=>n(v[1])),`<b>${n(x.n)}</b>`]).concat([["<b>Total</b>",...H2.buckets.map(v=>`<b>${n(v[1])}</b>`),`<b>${n(H2.total)}</b>`]]));
+  if(H2.long.length){ h+=`<div style="font-size:14px;font-weight:700;color:${INK};margin:14px 0 6px">On bench more than 60 days (${n(H2.long.length)})</div>`;
+    h+=table(["Name","Company","Skills","Days on bench"],H2.long.slice(0,25).map(e=>[esc(e.name),esc(partnerOf(e)||"AIONOS"),esc((e._skills||[]).slice(0,4).join(", ")),n(e._benchDays)]),3);
+    if(H2.long.length>25) h+=note(`…and ${H2.long.length-25} more (see the Excel).`); }
+  h+=`<div style="font-size:12px;color:${MUTED};margin-top:18px;border-top:1px solid ${LINE};padding-top:10px">Sources: AIONOS TA Team Hiring Tracker (Master, Candidate Pipeline and Sourcing Activity tabs) and RMG bench data. IndiGo TA hiring is not included.</div></div>`;
   return h;
 }
 function lpOpen(){
@@ -2302,7 +2349,7 @@ async function lpExcel(){
   if(typeof XLSX==="undefined"){ toast("The spreadsheet tool didn't load. Refresh and try again."); return; }
   const wb=XLSX.utils.book_new(), add=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Note:"Nothing in this period"}]),n);
   add("A Funnel",[...P.A.Fm.map(x=>({Month:lpMon(x.ym),"Profiles shared":x.shared,Shortlisted:x.short,Interviews:x.iv,Offers:x.off,Joinings:x.join,"Offer dropouts":x.decl})),{Month:"Total","Profiles shared":P.A.F.shared,Shortlisted:P.A.F.short,Interviews:P.A.F.iv,Offers:P.A.F.off,Joinings:P.A.F.join,"Offer dropouts":P.A.F.decl},{Month:`Open today: ${P.A.openRoles} roles, ${P.A.openPos} positions · Selection ratio ${P.A.sel}%`}]);
-  add("B Recruiters",P.B.map(b=>({Recruiter:b.rec,"Reach-outs":b.reach,Responses:b.resp,"Profiles shared":b.shared,Shortlisted:b.short,Interviews:b.iv,Offers:b.off,Joinings:b.join,"Offer dropouts":b.decl,"Open roles":b.open,"Open positions":b.openPos})));
+  add("B Recruiters",P.B.map(b=>({Recruiter:b.rec,"Reach-outs":b.reach,Responses:b.resp,"Profiles shared":b.shared,Shortlisted:b.short,Interviews:b.iv,Offers:b.off,"Joinings (self-sourced)":b.join,"Processed (bench/referral/vendor)":b.proc,"Offer dropouts":b.decl,"Open roles":b.open,"Open positions":b.openPos})));
   add("D Joinings",P.D.list.map(c=>({Date:c.date,Candidate:c.name,Role:c.title,Account:c.acc,Recruiter:c.rec,Source:c.src||"Not filled",Billable:c.bill==="bill"?"Billable":c.bill==="non"?"Non-billable":"Not marked"})));
   add("E Dropouts",P.E.list.map(c=>({Date:c.date,Candidate:c.name,Type:c.stage,Role:c.title,Account:c.acc,Recruiter:c.rec,Remarks:c.remarks})));
   add("F Freshers",P.Fr.list.map(c=>({Date:c.date,Candidate:c.name,Role:c.title,Account:c.acc,Recruiter:c.rec})));
